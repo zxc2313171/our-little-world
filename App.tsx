@@ -66,10 +66,29 @@ function App() {
     return () => { alive=false; supabase?.removeChannel(channel) }
   },[room])
 
-  function enterRoom(code:string, person:string) {
+  async function enterRoom(code:string, person:string) {
     const clean = code.trim().toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,24)
-    if (!clean || !person.trim()) { setNotice('Введи код вашей комнаты и своё имя.'); return }
-    setRoom(clean); setName(person.trim()); localStorage.setItem('olw-room',clean); localStorage.setItem('olw-name',person.trim()); setNotice('')
+    const displayName = person.trim().slice(0,40)
+    if (!clean || !displayName) { setNotice('Введи код вашей комнаты и своё имя.'); return }
+    if (supabase) {
+      setBusy(true)
+      try {
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
+        if (sessionError) throw sessionError
+        if (!sessionData.session) {
+          const { error: signInError } = await supabase.auth.signInAnonymously()
+          if (signInError) throw new Error('Включи Anonymous Sign-Ins в Supabase Auth: '+signInError.message)
+        }
+        const { error: joinError } = await supabase.rpc('join_room', { p_room_code: clean, p_display_name: displayName })
+        if (joinError) throw new Error('Не удалось войти в комнату: '+joinError.message)
+      } catch (error) {
+        setBusy(false)
+        setNotice(error instanceof Error ? error.message : 'Не удалось подключиться к комнате.')
+        return
+      }
+      setBusy(false)
+    }
+    setRoom(clean); setName(displayName); localStorage.setItem('olw-room',clean); localStorage.setItem('olw-name',displayName); setNotice('')
   }
   async function sendNote() {
     if (!draft.trim()) return
@@ -99,7 +118,7 @@ function App() {
   const dateLabel = (s:string) => new Date(s).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
   const demo = !connected
 
-  if (!room || !name) return <main className="welcome"><div className="welcome-card"><div className="brand-icon"><Heart fill="currentColor"/></div><span className="eyebrow">ВАШ МАЛЕНЬКИЙ МИР</span><h1>Два телефона.<br/><em>Один мир.</em></h1><p className="muted">Создайте общую комнату для записок, настроений и маленьких моментов.</p><label>Твоё имя</label><input value={nameInput} onChange={e=>setNameInput(e.target.value)} placeholder="Например, Антон"/><label>Код вашей комнаты</label><input value={roomInput} onChange={e=>setRoomInput(e.target.value)} placeholder="Например, KSUSHA-ANTON"/><button className="primary full" onClick={()=>enterRoom(roomInput,nameInput)}>Войти в наш мир <Heart size={17}/></button><div className="hint"><LockKeyhole size={15}/> Придумайте один общий код и введите его на обоих телефонах.</div><p className="tiny">Без регистрации. Не используйте личные пароли в качестве кода комнаты.</p></div></main>
+  if (!room || !name) return <main className="welcome"><div className="welcome-card"><div className="brand-icon"><Heart fill="currentColor"/></div><span className="eyebrow">ВАШ МАЛЕНЬКИЙ МИР</span><h1>Два телефона.<br/><em>Один мир.</em></h1><p className="muted">Создайте общую комнату для записок, настроений и маленьких моментов.</p><label>Твоё имя</label><input value={nameInput} onChange={e=>setNameInput(e.target.value)} placeholder="Например, Антон"/><label>Код вашей комнаты</label><input value={roomInput} onChange={e=>setRoomInput(e.target.value)} placeholder="Например, KSUSHA-ANTON"/><button className="primary full" disabled={busy} onClick={()=>void enterRoom(roomInput,nameInput)}>Войти в наш мир <Heart size={17}/></button><div className="hint"><LockKeyhole size={15}/> Придумайте один общий код и введите его на обоих телефонах.</div><p className="tiny">Без регистрации. Не используйте личные пароли в качестве кода комнаты.</p></div></main>
 
   return <main className="app-shell">
     <header className="topbar"><div className="brand"><div className="brand-icon small"><Heart fill="currentColor" size={17}/></div><div><b>our little world</b><span>ваше место для двоих</span></div></div><button className="icon-btn" onClick={()=>{localStorage.removeItem('olw-room');localStorage.removeItem('olw-name');setRoom('');setName('')}} aria-label="Настройки"><Settings size={19}/></button></header>
