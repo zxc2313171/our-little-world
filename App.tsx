@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Heart, PawPrint, Mail, Camera, Smile, Sparkles, Plus, Copy, Check, CloudHeart, Settings, Send, CalendarHeart, LockKeyhole } from 'lucide-react'
-import { supabase, startDate, Note, Mood, Memory } from './lib'
+import { supabase, startDate } from './lib'
+import type { Note, Mood, Memory } from './lib'
 
 type Tab = 'home' | 'messages' | 'memories' | 'mood'
 const moods = [{e:'🥰',t:'Влюблённое'},{e:'🥺',t:'Хочу внимания'},{e:'😴',t:'Устал(а)'},{e:'😊',t:'Всё хорошо'},{e:'😔',t:'Грустно'},{e:'🤪',t:'Дурачусь'}]
