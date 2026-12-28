@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './lib'
 import { Activity, Battery, Check, CloudSun, Copy, Heart, MapPin, Music2, PawPrint, Pencil, Plus, Send, Settings2, Sparkles, Trash2 } from 'lucide-react'
-import './dashboard.css'
 
 type Wish = { id:string; text:string; done:boolean; by:string }
 type SharedState = {
