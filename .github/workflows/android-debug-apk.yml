@@ -27,9 +27,14 @@ jobs:
       - name: Install dependencies
         working-directory: mobile
         run: npm install
+      - name: Align Expo SDK dependencies
+        working-directory: mobile
+        run: npx expo install --fix
       - name: Generate Android project
         working-directory: mobile
-        run: npx expo prebuild --platform android --non-interactive
+        env:
+          CI: 1
+        run: npx expo prebuild --platform android
       - name: Build standalone release APK
         working-directory: mobile/android
         run: |
