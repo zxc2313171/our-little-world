@@ -107,7 +107,7 @@ function App() {
     <section className="hero"><div className="hero-glow"/><div className="hero-content"><span className="eyebrow">ANTON ♡ KSUSHA</span><h1>Маленький мир,<br/><em>большая любовь.</em></h1><p>Даже если вы не рядом — у вас есть общее место.</p><div className="days-pill"><CalendarHeart size={16}/> {days} дней с выбранной даты</div></div><div className="hero-heart">♡</div></section>
     <section className="room-strip"><div><span>ВАШ КОД КОМНАТЫ</span><b>{room}</b></div><button onClick={copyRoom}>{copied?<Check size={17}/>:<Copy size={17}/>} {copied?'Скопировано':'Поделиться кодом'}</button></section>
     {tab==='home' && <div className="content">
-      <div className="section-heading"><div><span className="eyebrow">ВАШ МИНИ-МИР</span><h2>Как дела у вашего мира?</h2></div><CloudHeart color="#d77ca5"/></div>
+      <div className="section-heading"><div><span className="eyebrow">ВАШ МИНИ-МИР</span><h2>Как дела у вашего мира?</h2></div><HeartHandshake color="#d77ca5"/></div>
       <div className="feature-grid">
         <button className="feature pet-card" onClick={feedPet}><div className="feature-top"><span>ОБЩИЙ ПИТОМЕЦ</span><PawPrint size={17}/></div><div className="pet">🐻</div><h3>Плюшик</h3><p>Уровень счастья: {petLevel}/10</p><div className="progress"><i style={{width:`${petLevel*10}%`}}/></div><small>Нажми, чтобы погладить ♡</small></button>
         <button className="feature note-card" onClick={()=>setTab('messages')}><div className="feature-top"><span>ПОСЛАНИЕ</span><Mail size={17}/></div><div className="big-emoji">💌</div><h3>Тебе кое-что</h3><p>{notes.length ? 'У вас уже есть записки' : 'Оставь тёплые слова'}</p><small>Открыть записки →</small></button>
