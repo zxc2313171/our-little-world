@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ ! -d mobile ]; then
+if [ ! -f mobile/package.json ]; then
   npx --yes create-expo-app@latest mobile --template blank-typescript
 fi
 
