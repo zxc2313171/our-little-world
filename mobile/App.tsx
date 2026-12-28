@@ -60,30 +60,84 @@ export default function App() {
 
   const inviteCode = useMemo(() => roomCode || 'LOVE-2026', [roomCode]);
 
+  useEffect(() => {
+    if (!supabase || !roomCode) return;
+    let active = true;
+    const load = async () => {
+      const { data, error } = await supabase!.from('notes').select('id,text,author,created_at').eq('room_code', roomCode).order('created_at', { ascending: false }).limit(50);
+      if (!error && active && data) setNotes(data.map((n: any) => ({ id: n.id, text: n.text, by: n.author, time: new Date(n.created_at).toLocaleString() })));
+    };
+    load();
+    const channel = supabase.channel('notes-' + roomCode).on('postgres_changes', { event: '*', schema: 'public', table: 'notes', filter: 'room_code=eq.' + roomCode }, () => load()).subscribe();
+    return () => { active = false; supabase!.removeChannel(channel); };
+  }, [roomCode]);
+
   const saveMood = (m: Mood) => {
     setMyMood(m);
     Alert.alert('Настроение обновлено', `Теперь у тебя статус: ${m.label}`);
   };
 
-  const addNote = () => {
+  const ensureSession = async () => {
+    if (!supabase) throw new Error('Сначала нужно добавить ключи Supabase в настройки сборки.');
+    const { data: current } = await supabase.auth.getSession();
+    if (current.session) return;
+    const { error } = await supabase.auth.signInAnonymously();
+    if (error) throw error;
+  };
+
+  const addNote = async () => {
     const value = noteText.trim();
     if (!value) return;
+    if (supabase && roomCode) {
+      try {
+        await ensureSession();
+        const { error } = await supabase.from('notes').insert({ room_code: roomCode, text: value, author: name });
+        if (error) throw error;
+        setNoteText('');
+        return;
+      } catch (e: any) {
+        Alert.alert('Не удалось отправить', e?.message ?? 'Проверь подключение к комнате.');
+        return;
+      }
+    }
     setNotes([{ id: String(Date.now()), text: value, by: name, time: 'только что' }, ...notes]);
     setNoteText('');
   };
 
-  const createRoom = () => {
+  const createRoom = async () => {
     const code = 'LOVE-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+    if (supabase) {
+      try {
+        await ensureSession();
+        const { error } = await supabase.rpc('join_room', { p_room_code: code, p_display_name: name });
+        if (error) throw error;
+      } catch (e: any) {
+        Alert.alert('Не удалось создать комнату', e?.message ?? 'Проверь настройки Supabase.');
+        return;
+      }
+    }
     setRoomCode(code);
-    Alert.alert('Комната создана', `Код для приглашения: ${code}`);
+    Alert.alert('Комната создана', `Передай Ксюше этот код: ${code}`);
   };
 
-  const joinRoom = () => {
-    if (roomCode.trim().length < 4) {
+  const joinRoom = async () => {
+    const code = roomCode.trim().toUpperCase();
+    if (code.length < 4) {
       Alert.alert('Проверь код', 'Введи код комнаты, который прислал близкий человек.');
       return;
     }
-    Alert.alert('Код сохранён', 'Подключение к общей комнате появится после настройки базы данных.');
+    if (supabase) {
+      try {
+        await ensureSession();
+        const { error } = await supabase.rpc('join_room', { p_room_code: code, p_display_name: name });
+        if (error) throw error;
+      } catch (e: any) {
+        Alert.alert('Не удалось подключиться', e?.message ?? 'Проверь код и настройки Supabase.');
+        return;
+      }
+    }
+    setRoomCode(code);
+    Alert.alert('Код принят', supabase ? 'Ты подключён(а) к общей комнате.' : 'Код сохранён локально. Для общей синхронизации нужны ключи Supabase.');
   };
 
   const Header = () => (
