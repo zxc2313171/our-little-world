@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Heart, PawPrint, Mail, Camera, Smile, Sparkles, Plus, Copy, Check, CloudHeart, Settings, Send, CalendarHeart, LockKeyhole } from 'lucide-react'
+import { Heart, PawPrint, Mail, Camera, Smile, Sparkles, Plus, Copy, Check, HeartHandshake, Settings, Send, CalendarHeart, LockKeyhole } from 'lucide-react'
 import { supabase, startDate } from './lib'
 import type { Note, Mood, Memory } from './lib'
 
