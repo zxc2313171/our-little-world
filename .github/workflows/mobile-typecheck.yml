@@ -1,0 +1,26 @@
+name: Mobile typecheck
+
+on:
+  push:
+    branches: [native-expo]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-typecheck.yml"
+  pull_request:
+    branches: [native-expo]
+    paths:
+      - "mobile/**"
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npx tsc --noEmit
