@@ -38,8 +38,8 @@ jobs:
       - name: Diagnose Expo module metadata
         working-directory: mobile
         run: |
-          npx expo-modules-autolinking resolve --platform android > /tmp/expo-autolinking.json
-          node -e "const d=require('/tmp/expo-autolinking.json'); const m=d.modules||[]; console.log(JSON.stringify(m.map((x,i)=>({index:i,name:x.name,packageName:x.packageName,version:x.version,projects:(x.projects||[]).map(p=>({name:p.name,publication:p.publication}))})),null,2))"
+          npx expo-modules-autolinking resolve --platform android > /tmp/expo-autolinking-output.txt 2>&1 || true
+          sed -n '1,260p' /tmp/expo-autolinking-output.txt
       - name: Build standalone release APK
         working-directory: mobile/android
         run: |
