@@ -15,7 +15,7 @@
 
 ## Бесплатная настройка синхронизации
 1. Создайте проект на https://supabase.com (Free).
-2. В Supabase откройте SQL Editor, вставьте весь файл `supabase/schema.sql` и нажмите Run.
+2. В Supabase откройте SQL Editor, вставьте весь файл `schema.sql` и нажмите Run.
 3. В Project Settings → API скопируйте Project URL и anon/public key.
 4. Создайте в корне проекта файл `.env` по образцу `.env.example` и вставьте значения.
 5. В `.env` укажите `VITE_START_DATE=ГГГГ-ММ-ДД` — дату, с которой хотите считать дни.
