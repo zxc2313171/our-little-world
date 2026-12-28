@@ -12,9 +12,9 @@ function App() {
   const [roomInput,setRoomInput] = useState('')
   const [name,setName] = useState(localStorage.getItem('olw-name') || '')
   const [nameInput,setNameInput] = useState('')
-  const [notes,setNotes] = useState<Note[]>([])
-  const [memories,setMemories] = useState<Memory[]>([])
-  const [moodList,setMoodList] = useState<Mood[]>([])
+  const [notes,setNotes] = useState<Note[]>(() => { try { return JSON.parse(localStorage.getItem('olw-notes') || '[]') } catch { return [] } })
+  const [memories,setMemories] = useState<Memory[]>(() => { try { return JSON.parse(localStorage.getItem('olw-memories') || '[]') } catch { return [] } })
+  const [moodList,setMoodList] = useState<Mood[]>(() => { try { return JSON.parse(localStorage.getItem('olw-moods') || '[]') } catch { return [] } })
   const [draft,setDraft] = useState('')
   const [memoryDraft,setMemoryDraft] = useState('')
   const [petLevel,setPetLevel] = useState(Number(localStorage.getItem('olw-pet') || 1))
@@ -25,6 +25,21 @@ function App() {
 
   const days = useMemo(() => Math.max(0, Math.floor((Date.now()-new Date(startDate+'T00:00:00').getTime())/86400000)),[])
   const connected = !!supabase
+
+  useEffect(() => {
+    if (connected) return
+    localStorage.setItem('olw-notes', JSON.stringify(notes))
+  }, [notes, connected])
+
+  useEffect(() => {
+    if (connected) return
+    localStorage.setItem('olw-memories', JSON.stringify(memories))
+  }, [memories, connected])
+
+  useEffect(() => {
+    if (connected) return
+    localStorage.setItem('olw-moods', JSON.stringify(moodList))
+  }, [moodList, connected])
 
   useEffect(() => {
     if (!room || !supabase) return
