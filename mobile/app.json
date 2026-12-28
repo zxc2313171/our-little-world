@@ -5,7 +5,7 @@
     "scheme": "ourlittleworld",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
@@ -14,11 +14,13 @@
     "android": {
       "package": "com.ourlittleworld.mobile",
       "adaptiveIcon": {
-        "backgroundColor": "#17142B"
+        "backgroundColor": "#FFFDF9"
       },
       "edgeToEdgeEnabled": true
     },
-    "plugins": ["expo-secure-store"],
+    "plugins": [
+      "expo-secure-store"
+    ],
     "experiments": {
       "typedRoutes": false
     }
