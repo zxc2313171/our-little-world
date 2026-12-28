@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Heart, PawPrint, Mail, Camera, Smile, Sparkles, Plus, Copy, Check, HeartHandshake, Settings, Send, CalendarHeart, LockKeyhole } from 'lucide-react'
 import { supabase, startDate } from './lib'
+import Dashboard from './Dashboard'
 import type { Note, Mood, Memory } from './lib'
 
 type Tab = 'home' | 'messages' | 'memories' | 'mood'
@@ -106,7 +107,8 @@ function App() {
     {notice && <button className="notice" onClick={()=>setNotice('')}>{notice} <span>×</span></button>}
     <section className="hero"><div className="hero-glow"/><div className="hero-content"><span className="eyebrow">ANTON ♡ KSUSHA</span><h1>Маленький мир,<br/><em>большая любовь.</em></h1><p>Даже если вы не рядом — у вас есть общее место.</p><div className="days-pill"><CalendarHeart size={16}/> {days} дней с выбранной даты</div></div><div className="hero-heart">♡</div></section>
     <section className="room-strip"><div><span>ВАШ КОД КОМНАТЫ</span><b>{room}</b></div><button onClick={copyRoom}>{copied?<Check size={17}/>:<Copy size={17}/>} {copied?'Скопировано':'Поделиться кодом'}</button></section>
-    {tab==='home' && <div className="content">
+    {tab==='home' && <Dashboard room={room} name={name}/>}
+    {false && tab==='home' && <div className="content">
       <div className="section-heading"><div><span className="eyebrow">ВАШ МИНИ-МИР</span><h2>Как дела у вашего мира?</h2></div><HeartHandshake color="#d77ca5"/></div>
       <div className="daily-widgets">
         <button className="daily-prompt" onClick={()=>setTab('memories')}>
