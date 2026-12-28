@@ -151,6 +151,8 @@ drop policy if exists "MVP room access" on public.wishlist_items;
 drop policy if exists "MVP room access" on public.canvas_items;
 drop policy if exists "MVP room access" on public.presence_status;
 
+drop policy if exists "Members can read their rooms" on public.rooms;
+drop policy if exists "Members can read room membership" on public.room_members;
 create policy "Members can read their rooms" on public.rooms for select to authenticated
 using (exists(select 1 from public.room_members m where m.room_id=rooms.id and m.user_id=auth.uid()));
 create policy "Members can read room membership" on public.room_members for select to authenticated
@@ -164,6 +166,10 @@ begin
     execute format('create policy "Room members can access data" on public.%I for all to authenticated using (public.is_room_member(room_code)) with check (public.is_room_member(room_code))',t);
   end loop;
 end $$;
+
+grant usage on schema public to authenticated;
+grant select on public.rooms, public.room_members to authenticated;
+grant select, insert, update, delete on public.widget_state, public.notes, public.memories, public.moods, public.pets, public.wishlist_items, public.canvas_items, public.presence_status to authenticated;
 
 revoke all on function public.is_room_member(text) from public;
 grant execute on function public.is_room_member(text) to authenticated;
