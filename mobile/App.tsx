@@ -1,5 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Animated, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import Svg, { Path } from 'react-native-svg';
+import { Home, Palette, Heart, MessageCircle, PawPrint, Users, Sparkles, Send, Smile } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
@@ -32,6 +35,12 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('Домой');
   const [connected, setConnected] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [strokes, setStrokes] = useState<{d:string;color:string;width:number}[]>([]);
+  const [brushColor, setBrushColor] = useState('#8E7BBE');
+  const [brushWidth, setBrushWidth] = useState(4);
+  const [stickers, setStickers] = useState<string[]>(['✨']);
+  const [missYou, setMissYou] = useState(false);
+  const heartScale = useRef(new Animated.Value(0.7)).current;
 
   useEffect(() => {
     (async () => {
@@ -44,6 +53,8 @@ export default function App() {
           if (s.roomCode) setRoomCode(s.roomCode);
           if (s.notes) setNotes(s.notes);
           if (s.petLevel) setPetLevel(s.petLevel);
+          if (s.strokes) setStrokes(s.strokes);
+          if (s.stickers) setStickers(s.stickers);
         }
         if (supabase) {
           const { data } = await supabase.auth.getSession();
@@ -55,8 +66,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!loading) AsyncStorage.setItem('owl-state-v1', JSON.stringify({ name, partner, roomCode, notes, petLevel })).catch(() => {});
-  }, [name, partner, roomCode, notes, petLevel, loading]);
+    if (!loading) AsyncStorage.setItem('owl-state-v1', JSON.stringify({ name, partner, roomCode, notes, petLevel, strokes, stickers })).catch(() => {});
+  }, [name, partner, roomCode, notes, petLevel, strokes, stickers, loading]);
 
   const inviteCode = useMemo(() => roomCode || 'LOVE-2026', [roomCode]);
 
@@ -72,10 +83,18 @@ export default function App() {
     return () => { active = false; supabase!.removeChannel(channel); };
   }, [roomCode]);
 
-  const saveMood = (m: Mood) => {
+  const saveMood = async (m: Mood) => {
     setMyMood(m);
-    Alert.alert('Настроение обновлено', `Теперь у тебя статус: ${m.label}`);
+    try { await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
   };
+
+  const sendHeart = async () => {
+    setMissYou(true); heartScale.setValue(0.65);
+    Animated.spring(heartScale, { toValue: 1, useNativeDriver: true, friction: 4, tension: 65 }).start();
+    try { await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } catch {}
+  };
+  const drawStart = (e:any) => { const x=e.nativeEvent.locationX*320/300, y=e.nativeEvent.locationY*250/220; setStrokes(v=>[...v,{d:'M '+x+' '+y,color:brushColor,width:brushWidth}]); };
+  const drawMove = (e:any) => { const x=e.nativeEvent.locationX*320/300, y=e.nativeEvent.locationY*250/220; setStrokes(v=>{if(!v.length)return v;const n=[...v];const z=n[n.length-1];n[n.length-1]={...z,d:z.d+' L '+x+' '+y};return n;}); };
 
   const ensureSession = async () => {
     if (!supabase) throw new Error('Сначала нужно добавить ключи Supabase в настройки сборки.');
@@ -153,7 +172,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="light-content" backgroundColor="#090B14" />
+      <StatusBar barStyle="light-content" backgroundColor="#FFFDF9" />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Header />
         {activeTab === 'Домой' && <>
@@ -195,12 +214,15 @@ export default function App() {
               <Text style={styles.widgetEmoji}>🔐</Text><Text style={styles.widgetTitle}>Комната</Text><Text style={styles.widgetCaption}>{roomCode ? 'Подключена' : 'Пригласить друг друга'}</Text>
             </TouchableOpacity>
           </View>
+          <TouchableOpacity style={styles.missCard} onPress={sendHeart}><View style={{flex:1}}><Text style={styles.missTitle}>Скучаешь? Отправь сердечко</Text><Text style={styles.missSub}>Маленький знак внимания в одно касание</Text></View><Text style={{fontSize:28}}>💗</Text></TouchableOpacity>
           <View style={styles.memoryCard}>
             <View style={styles.memoryHead}><Text style={styles.memoryKicker}>ВАША МАЛЕНЬКАЯ ИСТОРИЯ</Text><Text style={styles.memoryIcon}>✦</Text></View>
             <Text style={styles.memoryQuote}>{notes[0]?.text ?? 'Оставьте здесь первое тёплое воспоминание.'}</Text>
             <View style={styles.memoryFoot}><Text style={styles.memoryAuthor}>{notes[0]?.by ?? 'Для вас двоих'}</Text><TouchableOpacity onPress={() => setActiveTab('Заметки')}><Text style={styles.memoryLink}>Открыть записки  ↗</Text></TouchableOpacity></View>
           </View>
         </>}
+        {activeTab === 'Холст' && <View style={styles.panel}><Text style={styles.panelEyebrow}>ВАША ОТКРЫТКА</Text><CardTitle>Нарисуй что-нибудь 💗</CardTitle><Text style={styles.muted}>Рисуй пальцем, добавляй стикеры и сохраняй рисунок.</Text><View style={styles.canvas} onTouchStart={drawStart} onTouchMove={drawMove}><Svg width="100%" height="220" viewBox="0 0 320 250">{strokes.map((p,i)=><Path key={i} d={p.d} stroke={p.color} strokeWidth={p.width} strokeLinecap="round" strokeLinejoin="round" fill="none"/> )}</Svg>{stickers.map((x,i)=><Text key={i} style={[styles.canvasSticker,{left:15+(i%4)*68,top:12+Math.floor(i/4)*38}]}>{x}</Text>)}</View><Text style={styles.fieldLabel}>ЦВЕТ КИСТИ</Text><View style={styles.palette}>{['#8E7BBE','#E58D9F','#E9A77D','#6FAE9A','#5E7EAB','#2D2A32'].map(x=><TouchableOpacity key={x} onPress={()=>setBrushColor(x)} style={[styles.colorDot,{backgroundColor:x,borderColor:brushColor===x?'#2D2A32':'#EAE4DE',borderWidth:brushColor===x?3:1}]}/>)}</View><Text style={styles.fieldLabel}>СТИКЕРЫ</Text><View style={styles.palette}>{['💗','✨','🌷','🐻','🌙','🦋'].map(x=><TouchableOpacity key={x} onPress={()=>{setStickers(v=>[...v,x]);Haptics.selectionAsync().catch(()=>{});}}><Text style={{fontSize:25}}>{x}</Text></TouchableOpacity>)}</View><TouchableOpacity style={styles.secondaryButton} onPress={()=>setStrokes(v=>v.slice(0,-1))}><Text style={styles.secondaryText}>Отменить последний штрих</Text></TouchableOpacity><Text style={styles.smallHint}>Рисунок сохраняется на этом устройстве. Совместное редактирование требует синхронизации.</Text></View>}
+
         {activeTab === 'Настроение' && <View style={styles.panel}>
           <Text style={styles.panelEyebrow}>ВАШЕ СОСТОЯНИЕ</Text><CardTitle>Как ты сегодня?</CardTitle><Text style={styles.muted}>Выбери настроение — оно появится в вашем общем мире.</Text>
           <View style={styles.moodGrid}>{moods.map(m => <TouchableOpacity key={m.label} style={[styles.moodButton, myMood.label === m.label && styles.moodSelected]} onPress={() => saveMood(m)}><Text style={styles.moodEmoji}>{m.emoji}</Text><Text style={styles.moodLabel}>{m.label}</Text></TouchableOpacity>)}</View>
@@ -231,23 +253,25 @@ export default function App() {
         <View style={styles.footer}><Text style={styles.footerText}>MADE FOR TWO  ·  OUR LITTLE WORLD</Text><Text style={styles.footerSub}>{supabase ? (connected ? '● Сервис подключён' : 'Ожидает входа в аккаунт') : 'Демо-режим · данные пока на устройстве'}</Text></View>
       </ScrollView>
       <View style={styles.nav}>
-        {['Домой','Настроение','Заметки','Питомец','Комната'].map((tab, i) => <TouchableOpacity key={tab} style={styles.navItem} onPress={() => setActiveTab(tab)}><View style={[styles.navIconWrap,activeTab === tab && styles.navIconActive]}><Text style={[styles.navIcon,activeTab === tab && styles.navActive]}>{['⌂','☼','✉','♡','◈'][i]}</Text></View><Text style={[styles.navLabel,activeTab === tab && styles.navActive]}>{tab}</Text></TouchableOpacity>)}
+        {['Домой','Холст','Настроение','Заметки','Питомец','Комната'].map((tab, i) => { const Icons=[Home,Palette,Smile,MessageCircle,PawPrint,Users]; const Icon=Icons[i]; return <TouchableOpacity key={tab} style={styles.navItem} onPress={() => {setActiveTab(tab);Haptics.selectionAsync().catch(()=>{});}}><View style={[styles.navIconWrap,activeTab === tab && styles.navIconActive]}><Icon size={18} color={activeTab===tab?'#2D2A32':'#9A9290'}/></View><Text style={[styles.navLabel,activeTab === tab && styles.navActive]}>{tab}</Text></TouchableOpacity>; })}
       </View>
+      {missYou && <View style={styles.missOverlay}><Text style={[styles.confetti,{left:'12%',top:'16%'}]}>💗</Text><Text style={[styles.confetti,{left:'76%',top:'19%'}]}>💖</Text><Text style={[styles.confetti,{left:'17%',top:'72%'}]}>💕</Text><Text style={[styles.confetti,{left:'75%',top:'73%'}]}>💘</Text><Animated.View style={[styles.missModal,{transform:[{scale:heartScale}]}]}><Text style={{fontSize:64}}>💗</Text><Text style={styles.missModalTitle}>Я скучаю!</Text><Text style={styles.missSub}>Тёплый привет уже отправлен в ваш маленький мир.</Text><TouchableOpacity style={styles.primaryButton} onPress={()=>setMissYou(false)}><Text style={styles.primaryText}>Отлично ✨</Text></TouchableOpacity></Animated.View></View>}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe:{flex:1,backgroundColor:'#090B14'},content:{paddingHorizontal:19,paddingTop:10,paddingBottom:28},
-  header:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:24},eyebrow:{color:'#777F9B',fontSize:9,letterSpacing:2.1,fontWeight:'800'},heading:{color:'#F4F5FF',fontSize:27,fontWeight:'800',marginTop:7,letterSpacing:-.7},spark:{color:'#A99AFF'},headerAvatar:{width:46,height:46,borderRadius:16,backgroundColor:'#191C2C',alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#343952'},
-  hero:{backgroundColor:'#171A2B',borderRadius:30,padding:20,overflow:'hidden',borderWidth:1,borderColor:'#343953'},heroOrb:{position:'absolute',width:230,height:230,borderRadius:115,backgroundColor:'#5B4D9A',right:-100,top:-125,opacity:.22},heroTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'flex-start'},heroEyebrow:{color:'#A69AE7',fontSize:9,fontWeight:'800',letterSpacing:1.8},heroTitle:{color:'#F6F4FF',fontSize:20,fontWeight:'800',marginTop:8,maxWidth:210,lineHeight:26,letterSpacing:-.4},livePill:{flexDirection:'row',alignItems:'center',backgroundColor:'#24283B',borderRadius:20,paddingHorizontal:10,paddingVertical:7},liveDot:{width:6,height:6,borderRadius:4,backgroundColor:'#9EEDC1',marginRight:6},liveText:{color:'#C5C9DB',fontSize:8,fontWeight:'800',letterSpacing:1},
-  coupleRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-around',marginTop:25,marginBottom:22},profile:{alignItems:'center',minWidth:90},profileRing:{width:76,height:76,borderRadius:26,borderWidth:1.5,borderColor:'#9D8AF0',backgroundColor:'#292641',alignItems:'center',justifyContent:'center'},partnerRing:{borderColor:'#E49BC5',backgroundColor:'#38263A'},profileAvatar:{width:64,height:64,borderRadius:22,backgroundColor:'#34304F',alignItems:'center',justifyContent:'center'},partnerAvatar:{backgroundColor:'#53354D'},profileEmoji:{fontSize:34},profileName:{color:'#F4F2FF',fontSize:13,fontWeight:'800',marginTop:9},profileMood:{color:'#A5A9C0',fontSize:10,marginTop:4},heartWrap:{alignItems:'center',justifyContent:'center',marginTop:-8},heartGlyph:{color:'#ECA4CE',fontSize:29},heartCaption:{color:'#777D99',fontSize:7,fontWeight:'800',letterSpacing:1.3,marginTop:2},heroBottom:{borderTopWidth:1,borderTopColor:'#30334A',paddingTop:13,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},heroBottomText:{color:'#B8B4D0',fontSize:10,fontWeight:'600'},heroArrow:{color:'#A99AFF',fontSize:16},
-  sectionHead:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginTop:27,marginBottom:14},sectionTitle:{color:'#F4F5FF',fontSize:19,fontWeight:'800',letterSpacing:-.4},sectionSub:{color:'#777F99',fontSize:10,marginTop:4},sectionMark:{color:'#A99AFF',fontSize:22},
-  widgetGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between'},widget:{width:'48.2%',minHeight:153,borderRadius:23,padding:15,marginBottom:12,borderWidth:1,overflow:'hidden'},moodWidget:{backgroundColor:'#1A2030',borderColor:'#303C52'},noteWidget:{backgroundColor:'#241B30',borderColor:'#48324F'},petWidget:{backgroundColor:'#1D2430',borderColor:'#34404B'},roomWidget:{backgroundColor:'#1D1D32',borderColor:'#393653'},widgetTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},widgetKicker:{color:'#9099B5',fontSize:8,fontWeight:'800',letterSpacing:1.2},widgetGlyph:{color:'#A99AFF',fontSize:16},widgetEmoji:{fontSize:28,marginTop:14},widgetTitle:{color:'#F1F1FC',fontSize:14,fontWeight:'800',marginTop:8},widgetCaption:{color:'#9299B1',fontSize:10,marginTop:4},
-  memoryCard:{backgroundColor:'#191B2A',borderRadius:23,padding:18,marginTop:5,borderWidth:1,borderColor:'#30334A'},memoryHead:{flexDirection:'row',justifyContent:'space-between'},memoryKicker:{color:'#8D92AE',fontSize:8,fontWeight:'800',letterSpacing:1.5},memoryIcon:{color:'#B7A7FF',fontSize:14},memoryQuote:{color:'#F0EDFF',fontSize:14,lineHeight:22,marginTop:14},memoryFoot:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginTop:17},memoryAuthor:{color:'#8289A4',fontSize:10},memoryLink:{color:'#B6A9FF',fontSize:10,fontWeight:'700'},
-  panel:{backgroundColor:'#171A29',borderRadius:26,padding:19,borderWidth:1,borderColor:'#30344B',marginTop:3},panelEyebrow:{color:'#9F95E5',fontSize:9,fontWeight:'800',letterSpacing:1.7,marginBottom:10},cardTitle:{color:'#F4F2FF',fontSize:19,fontWeight:'800',marginBottom:8,letterSpacing:-.4},muted:{color:'#969CB4',fontSize:12,lineHeight:19},
-  moodGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',marginTop:18},moodButton:{width:'31.5%',backgroundColor:'#22263A',borderRadius:17,alignItems:'center',paddingVertical:15,marginBottom:10,borderWidth:1,borderColor:'#343A55'},moodSelected:{borderColor:'#A99AFF',backgroundColor:'#302B4B'},moodEmoji:{fontSize:27},moodLabel:{color:'#D0D2E4',fontSize:10,marginTop:7},smallHint:{color:'#858CA7',fontSize:11,lineHeight:17,marginTop:14},
-  input:{backgroundColor:'#22263A',borderRadius:16,color:'#F5F4FF',padding:14,minHeight:90,textAlignVertical:'top',marginTop:17,borderWidth:1,borderColor:'#3A405A'},inputSingle:{backgroundColor:'#22263A',borderRadius:15,color:'#F5F4FF',padding:14,marginTop:10,borderWidth:1,borderColor:'#3A405A'},primaryButton:{backgroundColor:'#A99AFF',padding:15,borderRadius:16,alignItems:'center',marginTop:13},primaryText:{color:'#171526',fontWeight:'900',fontSize:12,letterSpacing:.2},secondaryButton:{borderWidth:1,borderColor:'#8F82D3',padding:14,borderRadius:15,alignItems:'center',marginTop:10},secondaryText:{color:'#C3B9FF',fontWeight:'800'},noteItem:{paddingVertical:15,borderBottomWidth:1,borderBottomColor:'#30344A'},noteText:{color:'#EAE9F6',fontSize:14,lineHeight:21},noteMeta:{color:'#858CA7',fontSize:10,marginTop:7},petEmoji:{fontSize:72,textAlign:'center',marginVertical:20},levelRow:{flexDirection:'row',justifyContent:'space-between',marginTop:20},levelText:{color:'#D8D5F1',fontWeight:'800',fontSize:10,letterSpacing:1},progress:{height:8,backgroundColor:'#30344A',borderRadius:8,marginTop:10,overflow:'hidden'},progressFill:{height:8,backgroundColor:'#A99AFF',borderRadius:8},code:{color:'#C5B9FF',fontSize:27,fontWeight:'900',letterSpacing:2,textAlign:'center',marginVertical:20},fieldLabel:{color:'#9A9FB8',fontSize:9,fontWeight:'800',letterSpacing:1.2,marginTop:22},
-  footer:{alignItems:'center',paddingVertical:25},footerText:{color:'#7F86A1',fontSize:8,fontWeight:'800',letterSpacing:1.8},footerSub:{color:'#626A85',fontSize:9,marginTop:7},
-  nav:{flexDirection:'row',backgroundColor:'#111421',borderTopWidth:1,borderTopColor:'#292D43',paddingTop:9,paddingBottom:7,justifyContent:'space-around'},navItem:{alignItems:'center',flex:1},navIconWrap:{width:35,height:29,borderRadius:11,alignItems:'center',justifyContent:'center'},navIconActive:{backgroundColor:'#292642'},navIcon:{color:'#6E7590',fontSize:19},navLabel:{color:'#6E7590',fontSize:8,marginTop:3,fontWeight:'600'},navActive:{color:'#B8ACFF'}
+  safe:{flex:1,backgroundColor:'#FFFDF9'},content:{paddingHorizontal:19,paddingTop:10,paddingBottom:28},
+  header:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:24},eyebrow:{color:'#A19A98',fontSize:9,letterSpacing:2.1,fontWeight:'800'},heading:{color:'#2D2A32',fontSize:27,fontWeight:'800',marginTop:7,letterSpacing:-.7},spark:{color:'#8E7BBE'},headerAvatar:{width:46,height:46,borderRadius:16,backgroundColor:'#191C2C',alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#343952'},
+  hero:{backgroundColor:'#F7F1EC',borderRadius:30,padding:20,overflow:'hidden',borderWidth:1,borderColor:'#EEE5DD'},heroOrb:{position:'absolute',width:230,height:230,borderRadius:115,backgroundColor:'#5B4D9A',right:-100,top:-125,opacity:.22},heroTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'flex-start'},heroEyebrow:{color:'#A38DBF',fontSize:9,fontWeight:'800',letterSpacing:1.8},heroTitle:{color:'#2D2A32',fontSize:20,fontWeight:'800',marginTop:8,maxWidth:210,lineHeight:26,letterSpacing:-.4},livePill:{flexDirection:'row',alignItems:'center',backgroundColor:'#EDE7E1',borderRadius:20,paddingHorizontal:10,paddingVertical:7},liveDot:{width:6,height:6,borderRadius:4,backgroundColor:'#82B79A',marginRight:6},liveText:{color:'#8F8588',fontSize:8,fontWeight:'800',letterSpacing:1},
+  coupleRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-around',marginTop:25,marginBottom:22},profile:{alignItems:'center',minWidth:90},profileRing:{width:76,height:76,borderRadius:26,borderWidth:1.5,borderColor:'#E0C9B9',backgroundColor:'#FFD6C9',alignItems:'center',justifyContent:'center'},partnerRing:{borderColor:'#D9B6C7',backgroundColor:'#E6E0F8'},profileAvatar:{width:64,height:64,borderRadius:22,backgroundColor:'#FFD6C9',alignItems:'center',justifyContent:'center'},partnerAvatar:{backgroundColor:'#E6E0F8'},profileEmoji:{fontSize:34},profileName:{color:'#2D2A32',fontSize:13,fontWeight:'800',marginTop:9},profileMood:{color:'#918B91',fontSize:10,marginTop:4},heartWrap:{alignItems:'center',justifyContent:'center',marginTop:-8},heartGlyph:{color:'#D98FA8',fontSize:29},heartCaption:{color:'#A19A98',fontSize:7,fontWeight:'800',letterSpacing:1.3,marginTop:2},heroBottom:{borderTopWidth:1,borderTopColor:'#EEEAE5',paddingTop:13,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},heroBottomText:{color:'#B8B4D0',fontSize:10,fontWeight:'600'},heroArrow:{color:'#8E7BBE',fontSize:16},
+  sectionHead:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginTop:27,marginBottom:14},sectionTitle:{color:'#2D2A32',fontSize:19,fontWeight:'800',letterSpacing:-.4},sectionSub:{color:'#777F99',fontSize:10,marginTop:4},sectionMark:{color:'#8E7BBE',fontSize:22},
+  widgetGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between'},widget:{width:'48.2%',minHeight:153,borderRadius:23,padding:15,marginBottom:12,borderWidth:1,overflow:'hidden'},moodWidget:{backgroundColor:'#EAF3EC',borderColor:'#DDE9E0'},noteWidget:{backgroundColor:'#F8E9E8',borderColor:'#EBD9D9'},petWidget:{backgroundColor:'#EEEAF7',borderColor:'#E0D9ED'},roomWidget:{backgroundColor:'#F8EEDF',borderColor:'#EAE0CD'},widgetTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},widgetKicker:{color:'#9099B5',fontSize:8,fontWeight:'800',letterSpacing:1.2},widgetGlyph:{color:'#8E7BBE',fontSize:16},widgetEmoji:{fontSize:28,marginTop:14},widgetTitle:{color:'#2D2A32',fontSize:14,fontWeight:'800',marginTop:8},widgetCaption:{color:'#8D8582',fontSize:10,marginTop:4},
+  memoryCard:{backgroundColor:'#FFFFFF',borderRadius:23,padding:18,marginTop:5,borderWidth:1,borderColor:'#EEEAE5'},memoryHead:{flexDirection:'row',justifyContent:'space-between'},memoryKicker:{color:'#8D92AE',fontSize:8,fontWeight:'800',letterSpacing:1.5},memoryIcon:{color:'#B7A7FF',fontSize:14},memoryQuote:{color:'#F0EDFF',fontSize:14,lineHeight:22,marginTop:14},memoryFoot:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginTop:17},memoryAuthor:{color:'#A19A98',fontSize:10},memoryLink:{color:'#8E7BBE',fontSize:10,fontWeight:'700'},
+  panel:{backgroundColor:'#FFFFFF',borderRadius:26,padding:19,borderWidth:1,borderColor:'#F0ECE7',marginTop:3},panelEyebrow:{color:'#9F95E5',fontSize:9,fontWeight:'800',letterSpacing:1.7,marginBottom:10},cardTitle:{color:'#2D2A32',fontSize:19,fontWeight:'800',marginBottom:8,letterSpacing:-.4},muted:{color:'#969CB4',fontSize:12,lineHeight:19},
+  moodGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',marginTop:18},moodButton:{width:'31.5%',backgroundColor:'#FCF8F4',borderRadius:17,alignItems:'center',paddingVertical:15,marginBottom:10,borderWidth:1,borderColor:'#343A55'},moodSelected:{borderColor:'#8E7BBE',backgroundColor:'#F0EAF7'},moodEmoji:{fontSize:27},moodLabel:{color:'#5D5659',fontSize:10,marginTop:7},smallHint:{color:'#A19A98',fontSize:11,lineHeight:17,marginTop:14},
+  input:{backgroundColor:'#FCF8F4',borderRadius:16,color:'#2D2A32',padding:14,minHeight:90,textAlignVertical:'top',marginTop:17,borderWidth:1,borderColor:'#EEEAE5'},inputSingle:{backgroundColor:'#FCF8F4',borderRadius:15,color:'#2D2A32',padding:14,marginTop:10,borderWidth:1,borderColor:'#EEEAE5'},primaryButton:{backgroundColor:'#8E7BBE',padding:15,borderRadius:16,alignItems:'center',marginTop:13},primaryText:{color:'#171526',fontWeight:'900',fontSize:12,letterSpacing:.2},secondaryButton:{borderWidth:1,borderColor:'#8F82D3',padding:14,borderRadius:15,alignItems:'center',marginTop:10},secondaryText:{color:'#77669F',fontWeight:'800'},noteItem:{paddingVertical:15,borderBottomWidth:1,borderBottomColor:'#30344A'},noteText:{color:'#2D2A32',fontSize:14,lineHeight:21},noteMeta:{color:'#A19A98',fontSize:10,marginTop:7},petEmoji:{fontSize:72,textAlign:'center',marginVertical:20},levelRow:{flexDirection:'row',justifyContent:'space-between',marginTop:20},levelText:{color:'#5D5659',fontWeight:'800',fontSize:10,letterSpacing:1},progress:{height:8,backgroundColor:'#30344A',borderRadius:8,marginTop:10,overflow:'hidden'},progressFill:{height:8,backgroundColor:'#8E7BBE',borderRadius:8},code:{color:'#8E7BBE',fontSize:27,fontWeight:'900',letterSpacing:2,textAlign:'center',marginVertical:20},fieldLabel:{color:'#9A9FB8',fontSize:9,fontWeight:'800',letterSpacing:1.2,marginTop:22},
+  canvas:{height:220,backgroundColor:'#FCF7F1',borderRadius:20,marginTop:16,overflow:'hidden',borderWidth:1,borderColor:'#F0E9E2'},canvasSticker:{position:'absolute',fontSize:24},palette:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:8},colorDot:{width:29,height:29,borderRadius:15},missCard:{backgroundColor:'#EADFF1',borderRadius:23,padding:16,marginTop:15,flexDirection:'row',alignItems:'center'},missTitle:{fontSize:15,fontWeight:'800',color:'#4E4359'},missSub:{fontSize:10,color:'#877B8E',marginTop:4},missOverlay:{...StyleSheet.absoluteFillObject,backgroundColor:'rgba(53,42,55,0.38)',alignItems:'center',justifyContent:'center',padding:24},confetti:{position:'absolute',fontSize:30},missModal:{width:'100%',backgroundColor:'#FFFDF9',borderRadius:28,padding:24,alignItems:'center',elevation:10},missModalTitle:{fontSize:25,fontWeight:'900',color:'#2D2A32',marginTop:6},
+  footer:{alignItems:'center',paddingVertical:25},footerText:{color:'#A19A98',fontSize:8,fontWeight:'800',letterSpacing:1.8},footerSub:{color:'#B0A9A5',fontSize:9,marginTop:7},
+  nav:{flexDirection:'row',backgroundColor:'rgba(255,253,249,0.97)',borderTopWidth:1,borderTopColor:'#EEEAE5',paddingTop:9,paddingBottom:7,justifyContent:'space-around',elevation:12,shadowColor:'#9D9187',shadowOpacity:.12,shadowRadius:14,shadowOffset:{width:0,height:-5}},navItem:{alignItems:'center',flex:1},navIconWrap:{width:35,height:29,borderRadius:11,alignItems:'center',justifyContent:'center'},navIconActive:{backgroundColor:'#292642'},navIcon:{color:'#A19A98',fontSize:19},navLabel:{color:'#A19A98',fontSize:8,marginTop:3,fontWeight:'600'},navActive:{color:'#77669F'}
 });
