@@ -162,7 +162,7 @@ export default function App() {
   const Header = () => (
     <View style={styles.header}>
       <View>
-        <Text style={styles.eyebrow}>OUR LITTLE WORLD  ·  PRIVATE SPACE</Text>
+        <Text style={styles.eyebrow}>OUR LITTLE WORLD  ·  MADE FOR TWO</Text>
         <Text style={styles.heading}>Привет, {name} <Text style={styles.spark}>✦</Text></Text>
       </View>
       <View style={styles.headerAvatar}><Text style={{fontSize:23}}>♡</Text></View>
