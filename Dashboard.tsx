@@ -7,9 +7,9 @@ type Wish = { id:string; text:string; done:boolean; by:string }
 type SharedState = {
   status:string; activity:string; missCount:number; streak:number; lastMissDay:string;
   canvasText:string; drawing:string; petLevel:number; petMood:string; wishes:Wish[];
-  city:string; music:string; distance:string; updatedAt:string
+  city:string; music:string; distance:string; updatedAt:string; theme:string; size:string; style:string
 }
-const initial:SharedState={status:'🥰 На связи',activity:'Скучаю',missCount:0,streak:0,lastMissDay:'',canvasText:'Оставь здесь маленькое послание…',drawing:'',petLevel:1,petMood:'Счастлив',wishes:[{id:'w1',text:'Посмотреть фильм вместе',done:false,by:'Вы'},{id:'w2',text:'Устроить прогулку',done:false,by:'Вы'}],city:'Не указан',music:'Пока тишина',distance:'Не делимся геолокацией',updatedAt:''}
+const initial:SharedState={status:'🥰 На связи',activity:'Скучаю',missCount:0,streak:0,lastMissDay:'',canvasText:'Оставь здесь маленькое послание…',drawing:'',petLevel:1,petMood:'Счастлив',wishes:[{id:'w1',text:'Посмотреть фильм вместе',done:false,by:'Вы'},{id:'w2',text:'Устроить прогулку',done:false,by:'Вы'}],city:'Не указан',music:'Пока тишина',distance:'Не делимся геолокацией',updatedAt:'',theme:'#fbe6f0',size:'medium',style:'glass'}
 const statuses=['🥰 На связи','🎧 В наушниках','😴 Сплю','🚶 В дороге','📚 Занят(а)','🥺 Скучаю','✨ Хорошее настроение']
 const activities=['Скучаю','Отдыхаю','Учусь','Работаю','Слушаю музыку','Гуляю']
 const palettes=[{name:'Розовый',value:'#fbe6f0'},{name:'Лавандовый',value:'#eee9ff'},{name:'Мятный',value:'#e4f3ec'},{name:'Ночной',value:'#252238'}]
@@ -25,9 +25,7 @@ export default function Dashboard({room,name}:Props){
   const [canvasText,setCanvasText]=useState('')
   const [city,setCity]=useState('')
   const [music,setMusic]=useState('')
-  const [theme,setTheme]=useState(palettes[0].value)
-  const [size,setSize]=useState('medium')
-  const [style,setStyle]=useState('glass')
+  const theme=data.theme, size=data.size, style=data.style
   const [selected,setSelected]=useState('status')
   const canvasRef=useRef<HTMLCanvasElement|null>(null)
   const drawingRef=useRef(false)
@@ -93,7 +91,7 @@ export default function Dashboard({room,name}:Props){
     {notice&&<button className="widget-notice" onClick={()=>setNotice('')}>{notice}　×</button>}
     <div className="builder-layout">
       <div className="phone-stage">
-        <div className="phone-frame"><div className="phone-island"/><div className="phone-top"><span>9:41</span><span>●●●　◖</span></div><div className="phone-greeting"><small>ВАШ МАЛЕНЬКИЙ МИР</small><b>Привет, {name} ♡</b></div>
+        <div className={'phone-frame preview-'+size}><div className="phone-island"/><div className="phone-top"><span>9:41</span><span>●●●　◖</span></div><div className="phone-greeting"><small>ВАШ МАЛЕНЬКИЙ МИР</small><b>Привет, {name} ♡</b></div>
           <div className="phone-widgets">
             <div className={cardClass+' status-widget'} style={{background:theme}} onClick={()=>setSelected('status')}><div className="widget-label">LIVE STATUS <Activity size={13}/></div><strong>{data.status}</strong><span>{data.activity} · {data.city}</span><button className="mini-action" onClick={e=>{e.stopPropagation();sendMiss()}}>Тыкнуть 💗</button></div>
             <div className={cardClass+' pet-widget'} style={{background:theme}} onClick={()=>setSelected('pet')}><div className="widget-label">CO-OP PET <PawPrint size={13}/></div><div className="pet-face">🐻</div><b>Плюшик · ур. {data.petLevel}</b><small>{data.petMood}</small></div>
@@ -113,7 +111,7 @@ export default function Dashboard({room,name}:Props){
           {selected==='distance'&&<><h4>Музыка и расстояние</h4><p className="privacy-hint">Здесь только добровольно введённые данные. Геолокация не собирается и не отправляется автоматически.</p><label>Мой город (по желанию)</label><input value={city} onChange={e=>setCity(e.target.value)} placeholder="Например, Москва"/><label>Что я слушаю</label><input value={music} onChange={e=>setMusic(e.target.value)} placeholder="Исполнитель — трек"/><label>Расстояние (можно оставить пустым)</label><input value={data.distance==='Не делимся геолокацией'?'':data.distance} onChange={e=>patch({distance:e.target.value||'Не делимся геолокацией'})} placeholder="Например, 12 км"/><button className="widget-primary" onClick={()=>patch({city:city||'Не указан',music:music||'Пока тишина'})}>Поделиться данными <MapPin size={14}/></button></>}
           {selected==='wishlist'&&<><h4>Общие планы</h4><div className="wish-add"><input value={wish} onChange={e=>setWish(e.target.value)} onKeyDown={e=>e.key==='Enter'&&addWish()} placeholder="Добавить идею…"/><button onClick={addWish} aria-label="Добавить"><Plus size={17}/></button></div><div className="wish-list">{data.wishes.map(w=><div className={'wish-row '+(w.done?'is-done':'')} key={w.id}><button className="wish-check" onClick={()=>toggleWish(w.id)}>{w.done?<Check size={14}/>:null}</button><span>{w.text}</span><small>{w.by}</small><button className="wish-delete" onClick={()=>patch({wishes:data.wishes.filter(x=>x.id!==w.id)})} aria-label="Удалить"><Trash2 size={13}/></button></div>)}</div></>}
         </div>
-        <div className="appearance"><h4>Внешний вид</h4><label>Тема</label><div className="palette-row">{palettes.map(p=><button key={p.name} title={p.name} className={theme===p.value?'palette-active':''} style={{background:p.value}} onClick={()=>setTheme(p.value)}/>)}</div><label>Стиль</label><div className="style-row"><button className={style==='glass'?'active':''} onClick={()=>setStyle('glass')}>Стекло</button><button className={style==='neon'?'active':''} onClick={()=>setStyle('neon')}>Неон</button><button className={style==='retro'?'active':''} onClick={()=>setStyle('retro')}>Пиксель</button></div><label>Размер превью</label><div className="style-row">{['small','medium','large'].map((s,i)=><button key={s} className={size===s?'active':''} onClick={()=>setSize(s)}>{['2×2','4×2','4×4'][i]}</button>)}</div></div>
+        <div className="appearance"><h4>Внешний вид</h4><label>Тема</label><div className="palette-row">{palettes.map(p=><button key={p.name} title={p.name} className={theme===p.value?'palette-active':''} style={{background:p.value}} onClick={()=>patch({theme:p.value})}/>)}</div><label>Стиль</label><div className="style-row"><button className={style==='glass'?'active':''} onClick={()=>patch({style:'glass'})}>Стекло</button><button className={style==='neon'?'active':''} onClick={()=>patch({style:'neon'})}>Неон</button><button className={style==='retro'?'active':''} onClick={()=>patch({style:'retro'})}>Пиксель</button></div><label>Размер превью</label><div className="style-row">{['small','medium','large'].map((s,i)=><button key={s} className={size===s?'active':''} onClick={()=>patch({size:s})}>{['2×2','4×2','4×4'][i]}</button>)}</div></div>
       </div>
     </div>
     <p className="builder-footnote">* Браузерная версия: это живые карточки внутри приложения. Для настоящих виджетов на домашнем экране Android/iOS потребуются нативные модули. Push, автозаряд батареи и интеграция музыкальных сервисов подключаются отдельно с разрешениями пользователя.</p>
