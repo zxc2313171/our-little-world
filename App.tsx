@@ -108,6 +108,20 @@ function App() {
     <section className="room-strip"><div><span>ВАШ КОД КОМНАТЫ</span><b>{room}</b></div><button onClick={copyRoom}>{copied?<Check size={17}/>:<Copy size={17}/>} {copied?'Скопировано':'Поделиться кодом'}</button></section>
     {tab==='home' && <div className="content">
       <div className="section-heading"><div><span className="eyebrow">ВАШ МИНИ-МИР</span><h2>Как дела у вашего мира?</h2></div><HeartHandshake color="#d77ca5"/></div>
+      <div className="daily-widgets">
+        <button className="daily-prompt" onClick={()=>setTab('memories')}>
+          <span className="widget-kicker">✦ ВАШ МАЛЕНЬКИЙ РИТУАЛ</span>
+          <strong>Вопрос дня</strong>
+          <span className="prompt-copy">{['Какой момент с нами хочется пережить ещё раз?','Что сегодня заставило тебя улыбнуться?','Какое наше маленькое приключение устроим дальше?','За что ты сегодня хочешь сказать друг другу спасибо?'][days % 4]}</span>
+          <span className="widget-link">Сохранить ответ <span>↗</span></span>
+        </button>
+        <button className="quick-note" onClick={()=>setTab('messages')}>
+          <span className="quick-note-icon">💌</span>
+          <strong>Оставить сюрприз</strong>
+          <span>Пусть у кого-то будет повод улыбнуться</span>
+          <b>Написать записку →</b>
+        </button>
+      </div>
       <div className="feature-grid">
         <button className="feature pet-card" onClick={feedPet}><div className="feature-top"><span>ОБЩИЙ ПИТОМЕЦ</span><PawPrint size={17}/></div><div className="pet">🐻</div><h3>Плюшик</h3><p>Уровень счастья: {petLevel}/10</p><div className="progress"><i style={{width:`${petLevel*10}%`}}/></div><small>Нажми, чтобы погладить ♡</small></button>
         <button className="feature note-card" onClick={()=>setTab('messages')}><div className="feature-top"><span>ПОСЛАНИЕ</span><Mail size={17}/></div><div className="big-emoji">💌</div><h3>Тебе кое-что</h3><p>{notes.length ? 'У вас уже есть записки' : 'Оставь тёплые слова'}</p><small>Открыть записки →</small></button>
