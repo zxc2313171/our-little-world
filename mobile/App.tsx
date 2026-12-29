@@ -22,17 +22,14 @@ const moods: Mood[] = [
 type Note = { id: string; text: string; by: string; time: string };
 
 export default function App() {
-  const [name, setName] = useState('Антон');
-  const [partner, setPartner] = useState('Ксюша');
+  const [name, setName] = useState('Я');
+  const [partner, setPartner] = useState('Второй участник');
   const [roomCode, setRoomCode] = useState('');
   const [roomId, setRoomId] = useState('');
   const [myMood, setMyMood] = useState<Mood>(moods[0]);
-  const [partnerMood, setPartnerMood] = useState<Mood>({ emoji: '🌷', label: 'Думает о тебе' });
+  const [partnerMood, setPartnerMood] = useState<Mood>({ emoji: '⏳', label: 'Ожидает подключения' });
   const [noteText, setNoteText] = useState('');
-  const [notes, setNotes] = useState<Note[]>([
-    { id: '1', text: 'Сегодня обязательно найдём время друг для друга 💗', by: 'Ксюша', time: 'сегодня' },
-    { id: '2', text: 'Ты — моё любимое уведомление', by: 'Антон', time: 'вчера' }
-  ]);
+  const [notes, setNotes] = useState<Note[]>([]);
   const [petLevel, setPetLevel] = useState(3);
   const [activeTab, setActiveTab] = useState('Домой');
   const [connected, setConnected] = useState(false);
@@ -76,7 +73,7 @@ export default function App() {
     if (!loading) AsyncStorage.setItem('owl-state-v1', JSON.stringify({ name, partner, roomCode, roomId, notes, petLevel, strokes, stickers })).catch(() => {});
   }, [name, partner, roomCode, roomId, notes, petLevel, strokes, stickers, loading]);
 
-  const inviteCode = useMemo(() => roomCode || 'LOVE-2026', [roomCode]);
+  const inviteCode = useMemo(() => roomCode, [roomCode]);
 
   useEffect(() => {
     if (!pairBackend || !roomId) return;
@@ -110,8 +107,18 @@ export default function App() {
   };
 
   const sendHeart = async () => {
-    setMissYou(true); heartScale.setValue(0.65);
-    Animated.spring(heartScale, { toValue: 1, useNativeDriver: true, friction: 4, tension: 65 }).start();
+    if (!pairBackend || !roomId) {
+      Alert.alert('Сначала подключите комнату', 'Сердечко появится у второго участника только после подключения общей комнаты.');
+      return;
+    }
+    try {
+      await pairBackend.createNote(roomId, '💗 Я скучаю и отправляю тебе сердечко!');
+      setMissYou(true);
+      heartScale.setValue(0.65);
+      Animated.spring(heartScale, { toValue: 1, useNativeDriver: true, friction: 4, tension: 65 }).start();
+    } catch (error: any) {
+      Alert.alert('Не удалось отправить сердечко', error?.message ?? 'Проверь подключение и попробуй ещё раз.');
+    }
   };
   const drawStart = (e:any) => { const x=e.nativeEvent.locationX*320/300, y=e.nativeEvent.locationY*250/220; setStrokes(v=>[...v,{d:'M '+x+' '+y,color:brushColor,width:brushWidth}]); };
   const drawMove = (e:any) => { const x=e.nativeEvent.locationX*320/300, y=e.nativeEvent.locationY*250/220; setStrokes(v=>{if(!v.length)return v;const n=[...v];const z=n[n.length-1];n[n.length-1]={...z,d:z.d+' L '+x+' '+y};return n;}); };
@@ -127,12 +134,15 @@ export default function App() {
   const addNote = async () => {
     const value = noteText.trim();
     if (!value) return;
+    if (!pairBackend || !roomId) {
+      Alert.alert('Нет общей комнаты', 'Сначала создай комнату или подключись по коду.');
+      return;
+    }
     if (pairBackend && roomId) {
       try { await pairBackend.createNote(roomId, value); setNoteText(''); return; }
       catch (e: any) { Alert.alert('Не удалось отправить', e?.message ?? 'Проверь подключение к комнате.'); return; }
     }
-    setNotes([{ id: String(Date.now()), text: value, by: name, time: 'только что' }, ...notes]);
-    setNoteText('');
+    Alert.alert('Нет общей комнаты', 'Создай комнату или подключись по коду — тогда записка будет доставлена второму участнику.');
   };
 
   const createRoom = async () => {
@@ -191,7 +201,7 @@ export default function App() {
                 <Text style={styles.profileName}>{partner}</Text><Text style={styles.profileMood}>{partnerMood.emoji} {partnerMood.label}</Text>
               </View>
             </View>
-            <View style={styles.heroBottom}><Text style={styles.heroBottomText}>{roomCode ? '✦  Вы в одной комнате' : '✧  Ваше пространство для двоих'}</Text><Text style={styles.heroArrow}>↗</Text></View>
+            <View style={styles.heroBottom}><Text style={styles.heroBottomText}>{roomId ? '✦  Общая комната подключена' : '✧  Комната ещё не подключена'}</Text><Text style={styles.heroArrow}>↗</Text></View>
           </View>
           <View style={styles.sectionHead}><View><Text style={styles.sectionTitle}>Ваши виджеты</Text><Text style={styles.sectionSub}>Всё важное — в одном месте</Text></View><Text style={styles.sectionMark}>✳</Text></View>
           <View style={styles.widgetGrid}>
@@ -209,7 +219,7 @@ export default function App() {
             </TouchableOpacity>
             <TouchableOpacity style={[styles.widget,styles.roomWidget]} onPress={() => setActiveTab('Комната')}>
               <View style={styles.widgetTop}><Text style={styles.widgetKicker}>ПРОСТРАНСТВО</Text><Text style={styles.widgetGlyph}>⌘</Text></View>
-              <Text style={styles.widgetEmoji}>🔐</Text><Text style={styles.widgetTitle}>Комната</Text><Text style={styles.widgetCaption}>{roomCode ? 'Подключена' : 'Пригласить друг друга'}</Text>
+              <Text style={styles.widgetEmoji}>🔐</Text><Text style={styles.widgetTitle}>Комната</Text><Text style={styles.widgetCaption}>{roomId ? 'Подключена' : 'Пригласить друг друга'}</Text>
             </TouchableOpacity>
           </View>
           <TouchableOpacity style={styles.missCard} onPress={sendHeart}><View style={{flex:1}}><Text style={styles.missTitle}>Скучаешь? Отправь сердечко</Text><Text style={styles.missSub}>Маленький знак внимания в одно касание</Text></View><Text style={{fontSize:28}}>💗</Text></TouchableOpacity>
@@ -236,12 +246,12 @@ export default function App() {
           <Text style={styles.panelEyebrow}>ВАШ ОБЩИЙ ДРУГ</Text><Text style={styles.petEmoji}>🐱</Text><CardTitle>Маленький любимец</CardTitle><Text style={styles.muted}>Заботьтесь о нём вместе и открывайте новые уровни.</Text>
           <View style={styles.levelRow}><Text style={styles.levelText}>УРОВЕНЬ {petLevel}</Text><Text style={styles.levelText}>♡ {petLevel * 20}/100</Text></View>
           <View style={styles.progress}><View style={[styles.progressFill, {width: `${Math.min(petLevel * 20,100)}%`}]} /></View>
-          <TouchableOpacity style={styles.primaryButton} onPress={async () => { if (pairBackend && roomId) { try { const pet = await pairBackend.performPetAction(roomId, 'play'); setPetLevel(pet.level); } catch (e: any) { Alert.alert('Не получилось', e?.message ?? 'Попробуй ещё раз.'); } } else { setPetLevel(v => Math.min(v + 1, 5)); } }}><Text style={styles.primaryText}>Покормить и поиграть  ✦</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.primaryButton} onPress={async () => { if (pairBackend && roomId) { try { const pet = await pairBackend.performPetAction(roomId, 'play'); setPetLevel(pet.level); } catch (e: any) { Alert.alert('Не получилось', e?.message ?? 'Попробуй ещё раз.'); } } else { Alert.alert('Питомец пока не подключён', 'Создай общую комнату, чтобы действия сохранялись для вас обоих.'); } }}><Text style={styles.primaryText}>Покормить и поиграть  ✦</Text></TouchableOpacity>
           <Text style={styles.smallHint}>{roomId ? 'Питомец общий: действия синхронизируются между участниками.' : 'Создай комнату, чтобы завести общего питомца.'}</Text>
         </View>}
         {activeTab === 'Комната' && <View style={styles.panel}>
           <Text style={styles.panelEyebrow}>ТОЛЬКО ДЛЯ ВАС ДВОИХ</Text><CardTitle>Общая комната</CardTitle><Text style={styles.muted}>Создай комнату и передай код второму участнику.</Text>
-          <Text style={styles.code}>{inviteCode}</Text>
+          {roomCode ? <Text style={styles.code}>{inviteCode}</Text> : <Text style={styles.smallHint}>Код появится после создания комнаты.</Text>}
           <TouchableOpacity style={styles.primaryButton} onPress={createRoom}><Text style={styles.primaryText}>Создать приглашение  ↗</Text></TouchableOpacity>
           <Text style={styles.fieldLabel}>ИЛИ ВВЕДИ КОД ПРИГЛАШЕНИЯ</Text>
           <TextInput value={roomCode} onChangeText={setRoomCode} placeholder="Например, 482193" placeholderTextColor="#777F99" autoCapitalize="characters" style={styles.inputSingle} />
@@ -253,7 +263,7 @@ export default function App() {
       <View style={styles.nav}>
         {['Домой','Холст','Настроение','Заметки','Питомец','Комната'].map((tab, i) => { const icons=['home-outline','color-palette-outline','happy-outline','chatbubble-ellipses-outline','paw-outline','people-outline']; return <TouchableOpacity key={tab} style={styles.navItem} onPress={() => {setActiveTab(tab);}}><View style={[styles.navIconWrap,activeTab === tab && styles.navIconActive]}><Ionicons name={icons[i] as any} size={19} color={activeTab===tab?'#2D2A32':'#9A9290'}/></View><Text style={[styles.navLabel,activeTab === tab && styles.navActive]}>{tab}</Text></TouchableOpacity>; })}
       </View>
-      {missYou && <View style={styles.missOverlay}><Text style={[styles.confetti,{left:'12%',top:'16%'}]}>💗</Text><Text style={[styles.confetti,{left:'76%',top:'19%'}]}>💖</Text><Text style={[styles.confetti,{left:'17%',top:'72%'}]}>💕</Text><Text style={[styles.confetti,{left:'75%',top:'73%'}]}>💘</Text><Animated.View style={[styles.missModal,{transform:[{scale:heartScale}]}]}><Text style={{fontSize:64}}>💗</Text><Text style={styles.missModalTitle}>Я скучаю!</Text><Text style={styles.missSub}>Тёплый привет уже отправлен в ваш маленький мир.</Text><TouchableOpacity style={styles.primaryButton} onPress={()=>setMissYou(false)}><Text style={styles.primaryText}>Отлично ✨</Text></TouchableOpacity></Animated.View></View>}
+      {missYou && <View style={styles.missOverlay}><Text style={[styles.confetti,{left:'12%',top:'16%'}]}>💗</Text><Text style={[styles.confetti,{left:'76%',top:'19%'}]}>💖</Text><Text style={[styles.confetti,{left:'17%',top:'72%'}]}>💕</Text><Text style={[styles.confetti,{left:'75%',top:'73%'}]}>💘</Text><Animated.View style={[styles.missModal,{transform:[{scale:heartScale}]}]}><Text style={{fontSize:64}}>💗</Text><Text style={styles.missModalTitle}>Я скучаю!</Text><Text style={styles.missSub}>Записка с сердечком отправлена в общую комнату.</Text><TouchableOpacity style={styles.primaryButton} onPress={()=>setMissYou(false)}><Text style={styles.primaryText}>Отлично ✨</Text></TouchableOpacity></Animated.View></View>}
     </SafeAreaView>
   );
 }
