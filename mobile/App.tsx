@@ -30,7 +30,7 @@ export default function App() {
   const [partnerMood, setPartnerMood] = useState<Mood>({ emoji: '⏳', label: 'Ожидает подключения' });
   const [noteText, setNoteText] = useState('');
   const [notes, setNotes] = useState<Note[]>([]);
-  const [petLevel, setPetLevel] = useState(3);
+  const [petLevel, setPetLevel] = useState(1);
   const [activeTab, setActiveTab] = useState('Домой');
   const [connected, setConnected] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -51,7 +51,6 @@ export default function App() {
           if (s.partner) setPartner(s.partner);
           if (s.roomCode) setRoomCode(s.roomCode);
           if (s.roomId) setRoomId(s.roomId);
-          if (s.notes) setNotes(s.notes);
           if (s.petLevel) setPetLevel(s.petLevel);
           if (s.strokes) setStrokes(s.strokes);
           if (s.stickers) setStickers(s.stickers);
@@ -70,7 +69,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!loading) AsyncStorage.setItem('owl-state-v1', JSON.stringify({ name, partner, roomCode, roomId, notes, petLevel, strokes, stickers })).catch(() => {});
+    if (!loading) AsyncStorage.setItem('owl-state-v1', JSON.stringify({ name, partner, roomCode, roomId, petLevel, strokes, stickers })).catch(() => {});
   }, [name, partner, roomCode, roomId, notes, petLevel, strokes, stickers, loading]);
 
   const inviteCode = useMemo(() => roomCode, [roomCode]);
@@ -246,7 +245,9 @@ export default function App() {
           <Text style={styles.panelEyebrow}>ВАШ ОБЩИЙ ДРУГ</Text><Text style={styles.petEmoji}>🐱</Text><CardTitle>Маленький любимец</CardTitle><Text style={styles.muted}>Заботьтесь о нём вместе и открывайте новые уровни.</Text>
           <View style={styles.levelRow}><Text style={styles.levelText}>УРОВЕНЬ {petLevel}</Text><Text style={styles.levelText}>♡ {petLevel * 20}/100</Text></View>
           <View style={styles.progress}><View style={[styles.progressFill, {width: `${Math.min(petLevel * 20,100)}%`}]} /></View>
-          <TouchableOpacity style={styles.primaryButton} onPress={async () => { if (pairBackend && roomId) { try { const pet = await pairBackend.performPetAction(roomId, 'play'); setPetLevel(pet.level); } catch (e: any) { Alert.alert('Не получилось', e?.message ?? 'Попробуй ещё раз.'); } } else { Alert.alert('Питомец пока не подключён', 'Создай общую комнату, чтобы действия сохранялись для вас обоих.'); } }}><Text style={styles.primaryText}>Покормить и поиграть  ✦</Text></TouchableOpacity>
+          <View style={styles.brushOptions}>
+            {([{ action: 'feed', label: '🍓 Покормить' }, { action: 'pet', label: '♡ Погладить' }, { action: 'play', label: '⚽ Играть' }] as const).map(item => <TouchableOpacity key={item.action} style={styles.brushOption} onPress={async () => { if (!pairBackend || !roomId) { Alert.alert('Питомец пока не подключён', 'Создай общую комнату, чтобы действия сохранялись для вас обоих.'); return; } try { const pet = await pairBackend.performPetAction(roomId, item.action); setPetLevel(pet.level); } catch (e: any) { Alert.alert('Не получилось', e?.message ?? 'Попробуй ещё раз.'); } }}><Text style={styles.brushOptionText}>{item.label}</Text></TouchableOpacity>)}
+          </View>
           <Text style={styles.smallHint}>{roomId ? 'Питомец общий: действия синхронизируются между участниками.' : 'Создай комнату, чтобы завести общего питомца.'}</Text>
         </View>}
         {activeTab === 'Комната' && <View style={styles.panel}>
