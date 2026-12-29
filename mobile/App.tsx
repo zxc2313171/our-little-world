@@ -31,6 +31,9 @@ export default function App() {
   const [noteText, setNoteText] = useState('');
   const [notes, setNotes] = useState<Note[]>([]);
   const [petLevel, setPetLevel] = useState(1);
+  const [petHunger, setPetHunger] = useState(76);
+  const [petHappiness, setPetHappiness] = useState(92);
+  const [distanceMeters, setDistanceMeters] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState('Домой');
   const [connected, setConnected] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -79,7 +82,7 @@ export default function App() {
     let active = true;
     const load = async () => {
       try {
-        const [remoteNotes, remoteMoods, pet, members, doodles] = await Promise.all([
+        const [remoteNotes, remoteMoods, pet, members, doodles, distance] = await Promise.all([
           pairBackend.getNotes(roomId), pairBackend.getMoods(roomId), pairBackend.getPet(roomId), pairBackend.getMembers(roomId), pairBackend.getDoodles(roomId, 1),
         ]);
         if (!active) return;
@@ -89,7 +92,7 @@ export default function App() {
         const theirs = remoteMoods.find(m => m.user_id !== ownId);
         if (mine) setMyMood(moods.find(m => m.emoji === mine.emoji && m.label === mine.status) ?? { emoji: mine.emoji, label: mine.status });
         if (theirs) { setPartner(members.find(m => m.user_id === theirs.user_id)?.display_name ?? 'Близкий человек'); setPartnerMood({ emoji: theirs.emoji, label: theirs.status }); }
-        setPetLevel(pet.level);
+        setPetLevel(pet.level); setPetHunger(pet.hunger); setPetHappiness(pet.happiness); setDistanceMeters(distance?.distance_meters ?? null);
         if (doodles[0]) setStrokes(doodles[0].drawing.map(line => ({ d: line.path, color: line.color, width: line.width })));
       } catch (error: any) { if (active) Alert.alert('Ошибка синхронизации', error?.message ?? 'Не удалось загрузить комнату.'); }
     };
@@ -180,54 +183,59 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="light-content" backgroundColor="#FFFDF9" />
+      <StatusBar barStyle="light-content" backgroundColor="#09090E" />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Header />
         {activeTab === 'Домой' && <>
-          <View style={styles.hero}>
-            <View style={styles.heroOrb} />
-            <View style={styles.heroTop}>
-              <View><Text style={styles.heroEyebrow}>ВАШ МАЛЕНЬКИЙ МИР</Text><Text style={styles.heroTitle}>Вместе, даже на расстоянии</Text></View>
-              <View style={styles.livePill}><View style={styles.liveDot}/><Text style={styles.liveText}>ВАШ МИР</Text></View>
+          <View style={styles.glassHero}>
+            <View style={styles.glassHeroTop}>
+              <View><Text style={styles.glassKicker}>YOUR SHARED SPACE</Text><Text style={styles.glassHeroTitle}>Ближе, чем кажется.</Text><Text style={styles.glassSub}>Маленькие сигналы для вас двоих.</Text></View>
+              <View style={styles.glassLive}><View style={styles.liveDot}/><Text style={styles.glassLiveText}>{roomId ? 'LIVE' : 'OFFLINE'}</Text></View>
             </View>
-            <View style={styles.coupleRow}>
-              <View style={styles.profile}>
-                <View style={styles.profileRing}><View style={styles.profileAvatar}><Text style={styles.profileEmoji}>🧑🏻</Text></View></View>
-                <Text style={styles.profileName}>{name}</Text><Text style={styles.profileMood}>{myMood.emoji} {myMood.label}</Text>
+            <View style={styles.glassPeople}>
+              <View style={styles.glassPerson}><View style={styles.glassAvatar}><Text style={styles.glassAvatarText}>Я</Text></View><Text style={styles.glassName}>{name}</Text><Text style={styles.glassMood}>{myMood.emoji} {myMood.label}</Text></View>
+              <Text style={styles.glassConnector}>✦</Text>
+              <View style={styles.glassPerson}><View style={[styles.glassAvatar,styles.glassAvatarPartner]}><Text style={styles.glassAvatarText}>♡</Text></View><Text style={styles.glassName}>{partner}</Text><Text style={styles.glassMood}>{partnerMood.emoji} {partnerMood.label}</Text></View>
+            </View>
+            <Text style={styles.glassFoot}>{roomId ? 'ЗАЩИЩЁННАЯ ОБЩАЯ КОМНАТА' : 'ПОДКЛЮЧИТЕ ОБЩУЮ КОМНАТУ ДЛЯ СИНХРОНИЗАЦИИ'}</Text>
+          </View>
+          <View style={styles.glassSectionHead}><Text style={styles.glassSectionTitle}>Live widgets</Text><Text style={styles.glassSectionHint}>ВАШ МАЛЕНЬКИЙ МИР</Text></View>
+          <View style={styles.glassGrid}>
+            <View style={styles.glassWidget}>
+              <View style={styles.glassWidgetTop}><Text style={styles.glassKicker}>LIVE DISTANCE</Text><Text style={styles.glassTinyIcon}>⌖</Text></View>
+              <View style={styles.glassMiniPerson}><View style={styles.glassMiniAvatar}><Text style={{color:'#F4F3F8',fontSize:12,fontWeight:'700'}}>К</Text></View><View><Text style={styles.glassName}>{partner}</Text><Text style={styles.glassMuted}>{partnerMood.label}</Text></View></View>
+              <Text style={styles.glassDistance}>{distanceMeters === null ? '—' : distanceMeters >= 1000 ? (distanceMeters / 1000).toFixed(1) : String(distanceMeters)} <Text style={styles.glassUnit}>{distanceMeters === null ? 'км' : distanceMeters >= 1000 ? 'км' : 'м'}</Text></Text>
+              <Text style={styles.glassMuted}>{distanceMeters === null ? 'Расстояние ещё не опубликовано' : 'Последнее опубликованное значение'}</Text>
+            </View>
+            <TouchableOpacity style={styles.glassWidget} activeOpacity={0.82} onPress={sendHeart}>
+              <View style={styles.glassWidgetTop}><Text style={styles.glassKicker}>MISS YOU · PULSE</Text><Text style={styles.glassTinyIcon}>♡</Text></View>
+              <View style={styles.glassHeartArea}><Animated.Text style={[styles.glassHeart,{transform:[{scale:heartScale}]}]}>♥</Animated.Text></View>
+              <Text style={styles.glassCenterTitle}>Отправить импульс</Text><Text style={styles.glassMutedCenter}>{roomId ? 'Коснись, чтобы отправить сердечко' : 'Сначала подключите комнату'}</Text>
+            </TouchableOpacity>
+            <View style={[styles.glassWidget,styles.glassWidgetWide]}>
+              <View style={styles.glassWidgetTop}><Text style={styles.glassKicker}>OUR LITTLE COMPANION</Text><Text style={styles.glassTinyIcon}>✦</Text></View>
+              <View style={styles.glassPetRow}>
+                <View style={styles.glassPetOrb}><Text style={styles.glassPetEmoji}>🐈</Text></View>
+                <View style={styles.glassPetStats}>
+                  <Text style={styles.glassPetName}>Мисо · уровень {petLevel}</Text>
+                  <Text style={styles.glassMuted}>Энергия · {petHunger}%</Text><View style={styles.glassTrack}><View style={[styles.glassFill,{width:petHunger+'%'}]}/></View>
+                  <Text style={styles.glassMuted}>Настроение · {petHappiness}%</Text><View style={styles.glassTrack}><View style={[styles.glassFill,styles.glassFillLilac,{width:petHappiness+'%'}]}/></View>
+                </View>
               </View>
-              <View style={styles.heartWrap}><Text style={styles.heartGlyph}>♥</Text><Text style={styles.heartCaption}>ВМЕСТЕ</Text></View>
-              <View style={styles.profile}>
-                <View style={[styles.profileRing,styles.partnerRing]}><View style={[styles.profileAvatar,styles.partnerAvatar]}><Text style={styles.profileEmoji}>👩🏻</Text></View></View>
-                <Text style={styles.profileName}>{partner}</Text><Text style={styles.profileMood}>{partnerMood.emoji} {partnerMood.label}</Text>
+              <View style={styles.glassActions}>
+                {([{action:'feed',label:'✦ Покормить'},{action:'pet',label:'♡ Погладить'}] as const).map(item=><TouchableOpacity key={item.action} style={styles.glassAction} onPress={async()=>{if(!pairBackend||!roomId){Alert.alert('Нет общей комнаты','Подключите второго участника, чтобы заботиться о питомце вместе.');return;}try{const p=await pairBackend.performPetAction(roomId,item.action);setPetLevel(p.level);setPetHunger(p.hunger);setPetHappiness(p.happiness);}catch(e:any){Alert.alert('Не получилось',e?.message??'Попробуй ещё раз.');}}}><Text style={styles.glassActionText}>{item.label}</Text></TouchableOpacity>)}
               </View>
             </View>
-            <View style={styles.heroBottom}><Text style={styles.heroBottomText}>{roomId ? '✦  Общая комната подключена' : '✧  Комната ещё не подключена'}</Text><Text style={styles.heroArrow}>↗</Text></View>
+            <View style={[styles.glassWidget,styles.glassWidgetWide]}>
+              <View style={styles.glassWidgetTop}><Text style={styles.glassKicker}>VIBE DOCK · YOUR STATUS</Text><Text style={styles.glassTinyIcon}>◌</Text></View>
+              <Text style={styles.glassDockTitle}>Как ты сейчас?</Text>
+              <View style={styles.glassVibes}>{moods.slice(0,4).map(m=><TouchableOpacity key={m.label} style={[styles.glassVibe,myMood.label===m.label&&styles.glassVibeActive]} onPress={()=>saveMood(m)}><Text style={styles.glassVibeEmoji}>{m.emoji}</Text><Text style={styles.glassVibeText}>{m.label}</Text></TouchableOpacity>)}</View>
+              <Text style={styles.glassMuted}>Статус появится у второго участника после синхронизации.</Text>
+            </View>
           </View>
-          <View style={styles.sectionHead}><View><Text style={styles.sectionTitle}>Ваши виджеты</Text><Text style={styles.sectionSub}>Всё важное — в одном месте</Text></View><Text style={styles.sectionMark}>✳</Text></View>
-          <View style={styles.widgetGrid}>
-            <TouchableOpacity style={[styles.widget,styles.moodWidget]} onPress={() => setActiveTab('Настроение')}>
-              <View style={styles.widgetTop}><Text style={styles.widgetKicker}>СЕЙЧАС</Text><Text style={styles.widgetGlyph}>☼</Text></View>
-              <Text style={styles.widgetEmoji}>{myMood.emoji}</Text><Text style={styles.widgetTitle}>Настроение</Text><Text style={styles.widgetCaption}>{myMood.label} · обновить</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.widget,styles.noteWidget]} onPress={() => setActiveTab('Заметки')}>
-              <View style={styles.widgetTop}><Text style={styles.widgetKicker}>ВАМ ОБОИМ</Text><Text style={styles.widgetGlyph}>✉</Text></View>
-              <Text style={styles.widgetEmoji}>💌</Text><Text style={styles.widgetTitle}>Записки</Text><Text style={styles.widgetCaption}>{notes.length} сообщений</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.widget,styles.petWidget]} onPress={() => setActiveTab('Питомец')}>
-              <View style={styles.widgetTop}><Text style={styles.widgetKicker}>ВАШ ДРУГ</Text><Text style={styles.widgetGlyph}>✧</Text></View>
-              <Text style={styles.widgetEmoji}>🐈</Text><Text style={styles.widgetTitle}>Питомец</Text><Text style={styles.widgetCaption}>Уровень {petLevel} · играть</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.widget,styles.roomWidget]} onPress={() => setActiveTab('Комната')}>
-              <View style={styles.widgetTop}><Text style={styles.widgetKicker}>ПРОСТРАНСТВО</Text><Text style={styles.widgetGlyph}>⌘</Text></View>
-              <Text style={styles.widgetEmoji}>🔐</Text><Text style={styles.widgetTitle}>Комната</Text><Text style={styles.widgetCaption}>{roomId ? 'Подключена' : 'Пригласить друг друга'}</Text>
-            </TouchableOpacity>
-          </View>
-          <TouchableOpacity style={styles.missCard} onPress={sendHeart}><View style={{flex:1}}><Text style={styles.missTitle}>Скучаешь? Отправь сердечко</Text><Text style={styles.missSub}>Маленький знак внимания в одно касание</Text></View><Text style={{fontSize:28}}>💗</Text></TouchableOpacity>
-          <View style={styles.memoryCard}>
-            <View style={styles.memoryHead}><Text style={styles.memoryKicker}>ВАША МАЛЕНЬКАЯ ИСТОРИЯ</Text><Text style={styles.memoryIcon}>✦</Text></View>
-            <Text style={styles.memoryQuote}>{notes[0]?.text ?? 'Оставьте здесь первое тёплое воспоминание.'}</Text>
-            <View style={styles.memoryFoot}><Text style={styles.memoryAuthor}>{notes[0]?.by ?? 'Для вас двоих'}</Text><TouchableOpacity onPress={() => setActiveTab('Заметки')}><Text style={styles.memoryLink}>Открыть записки  ↗</Text></TouchableOpacity></View>
-          </View>
+          <View style={styles.glassSectionHead}><Text style={styles.glassSectionTitle}>Ваш маленький мир</Text><Text style={styles.glassSectionHint}>RECENT</Text></View>
+          <View style={styles.glassNoteCard}><Text style={styles.glassKicker}>ПОСЛЕДНЯЯ ЗАПИСКА</Text><Text style={styles.glassNoteText}>{notes[0]?.text ?? 'Оставьте друг другу первое тёплое сообщение.'}</Text><TouchableOpacity onPress={()=>setActiveTab('Заметки')}><Text style={styles.glassLink}>Открыть записки  ↗</Text></TouchableOpacity></View>
+          <TouchableOpacity style={styles.glassRoomButton} onPress={()=>setActiveTab('Комната')}><Text style={styles.glassRoomButtonText}>{roomId ? 'Настроить общую комнату' : 'Подключить второго участника'}  ↗</Text></TouchableOpacity>
         </>}
         {activeTab === 'Холст' && <View style={styles.panel}><Text style={styles.panelEyebrow}>ВАША ОТКРЫТКА</Text><CardTitle>Нарисуй что-нибудь 💗</CardTitle><Text style={styles.muted}>Рисуй пальцем, добавляй стикеры и сохраняй рисунок.</Text><View style={styles.canvas} onTouchStart={drawStart} onTouchMove={drawMove}><Svg width="100%" height="220" viewBox="0 0 320 250">{strokes.map((p,i)=><Path key={i} d={p.d} stroke={p.color} strokeWidth={p.width} strokeLinecap="round" strokeLinejoin="round" fill="none"/> )}</Svg>{stickers.map((x,i)=><Text key={i} style={[styles.canvasSticker,{left:15+(i%4)*68,top:12+Math.floor(i/4)*38}]}>{x}</Text>)}</View><Text style={styles.fieldLabel}>ЦВЕТ КИСТИ</Text><View style={styles.palette}>{['#8E7BBE','#E58D9F','#E9A77D','#6FAE9A','#5E7EAB','#2D2A32'].map(x=><TouchableOpacity key={x} onPress={()=>setBrushColor(x)} style={[styles.colorDot,{backgroundColor:x,borderColor:brushColor===x?'#2D2A32':'#EAE4DE',borderWidth:brushColor===x?3:1}]}/>)}</View><Text style={styles.fieldLabel}>ТОЛЩИНА КИСТИ</Text><View style={styles.brushOptions}>{[3,6,10].map(v=><TouchableOpacity key={v} onPress={()=>setBrushWidth(v)} style={[styles.brushOption,brushWidth===v&&styles.brushOptionActive]}><Text style={styles.brushOptionText}>{v===3?'Тонкая':v===6?'Средняя':'Широкая'}</Text></TouchableOpacity>)}</View><Text style={styles.fieldLabel}>СТИКЕРЫ</Text><View style={styles.palette}>{['💗','✨','🌷','🐻','🌙','🦋'].map(x=><TouchableOpacity key={x} onPress={()=>{setStickers(v=>[...v,x]);}}><Text style={{fontSize:25}}>{x}</Text></TouchableOpacity>)}</View><TouchableOpacity style={styles.secondaryButton} onPress={()=>setStrokes(v=>v.slice(0,-1))}><Text style={styles.secondaryText}>Отменить последний штрих</Text></TouchableOpacity><TouchableOpacity style={styles.primaryButton} onPress={async () => { if (!pairBackend || !roomId) { Alert.alert('Нет общей комнаты', 'Подключи второго участника, чтобы сохранить общую открытку.'); return; } if (!strokes.length) { Alert.alert('Пока пусто', 'Сначала нарисуй что-нибудь на холсте.'); return; } try { await pairBackend.saveDoodle(roomId, strokes.map(line => ({ path: line.d, color: line.color, width: line.width }))); Alert.alert('Сохранено', 'Открытка доступна обоим участникам комнаты.'); } catch (error: any) { Alert.alert('Не удалось сохранить', error?.message ?? 'Попробуй ещё раз.'); } }}><Text style={styles.primaryText}>Сохранить общую открытку ✦</Text></TouchableOpacity><Text style={styles.smallHint}>{roomId ? 'Последняя сохранённая открытка загружается из общей комнаты.' : 'Для общей открытки сначала подключите комнату.'}</Text></View>}
 
@@ -247,7 +255,7 @@ export default function App() {
           <View style={styles.levelRow}><Text style={styles.levelText}>УРОВЕНЬ {petLevel}</Text><Text style={styles.levelText}>♡ {petLevel * 20}/100</Text></View>
           <View style={styles.progress}><View style={[styles.progressFill, {width: `${Math.min(petLevel * 20,100)}%`}]} /></View>
           <View style={styles.brushOptions}>
-            {([{ action: 'feed', label: '🍓 Покормить' }, { action: 'pet', label: '♡ Погладить' }, { action: 'play', label: '⚽ Играть' }] as const).map(item => <TouchableOpacity key={item.action} style={styles.brushOption} onPress={async () => { if (!pairBackend || !roomId) { Alert.alert('Питомец пока не подключён', 'Создай общую комнату, чтобы действия сохранялись для вас обоих.'); return; } try { const pet = await pairBackend.performPetAction(roomId, item.action); setPetLevel(pet.level); } catch (e: any) { Alert.alert('Не получилось', e?.message ?? 'Попробуй ещё раз.'); } }}><Text style={styles.brushOptionText}>{item.label}</Text></TouchableOpacity>)}
+            {([{ action: 'feed', label: '🍓 Покормить' }, { action: 'pet', label: '♡ Погладить' }, { action: 'play', label: '⚽ Играть' }] as const).map(item => <TouchableOpacity key={item.action} style={styles.brushOption} onPress={async () => { if (!pairBackend || !roomId) { Alert.alert('Питомец пока не подключён', 'Создай общую комнату, чтобы действия сохранялись для вас обоих.'); return; } try { const pet = await pairBackend.performPetAction(roomId, item.action); setPetLevel(pet.level); setPetHunger(pet.hunger); setPetHappiness(pet.happiness); } catch (e: any) { Alert.alert('Не получилось', e?.message ?? 'Попробуй ещё раз.'); } }}><Text style={styles.brushOptionText}>{item.label}</Text></TouchableOpacity>)}
           </View>
           <Text style={styles.smallHint}>{roomId ? 'Питомец общий: действия синхронизируются между участниками.' : 'Создай комнату, чтобы завести общего питомца.'}</Text>
         </View>}
@@ -271,7 +279,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  safe:{flex:1,backgroundColor:'#FFFDF9'},content:{paddingHorizontal:19,paddingTop:10,paddingBottom:28},
+  safe:{flex:1,backgroundColor:'#09090E'},content:{paddingHorizontal:16,paddingTop:10,paddingBottom:28},
   header:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:24},eyebrow:{color:'#A19A98',fontSize:9,letterSpacing:2.1,fontWeight:'800'},heading:{color:'#2D2A32',fontSize:27,fontWeight:'800',marginTop:7,letterSpacing:-.7},spark:{color:'#8E7BBE'},headerAvatar:{width:46,height:46,borderRadius:16,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#343952'},
   hero:{backgroundColor:'#F7F1EC',borderRadius:30,padding:20,overflow:'hidden',borderWidth:1,borderColor:'#EEE5DD'},heroOrb:{position:'absolute',width:230,height:230,borderRadius:115,backgroundColor:'#E6E0F8',right:-100,top:-125,opacity:.22},heroTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'flex-start'},heroEyebrow:{color:'#A38DBF',fontSize:9,fontWeight:'800',letterSpacing:1.8},heroTitle:{color:'#2D2A32',fontSize:20,fontWeight:'800',marginTop:8,maxWidth:210,lineHeight:26,letterSpacing:-.4},livePill:{flexDirection:'row',alignItems:'center',backgroundColor:'#EDE7E1',borderRadius:20,paddingHorizontal:10,paddingVertical:7},liveDot:{width:6,height:6,borderRadius:4,backgroundColor:'#82B79A',marginRight:6},liveText:{color:'#8F8588',fontSize:8,fontWeight:'800',letterSpacing:1},
   coupleRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-around',marginTop:25,marginBottom:22},profile:{alignItems:'center',minWidth:90},profileRing:{width:76,height:76,borderRadius:26,borderWidth:1.5,borderColor:'#E0C9B9',backgroundColor:'#FFD6C9',alignItems:'center',justifyContent:'center'},partnerRing:{borderColor:'#D9B6C7',backgroundColor:'#E6E0F8'},profileAvatar:{width:64,height:64,borderRadius:22,backgroundColor:'#FFD6C9',alignItems:'center',justifyContent:'center'},partnerAvatar:{backgroundColor:'#E6E0F8'},profileEmoji:{fontSize:34},profileName:{color:'#2D2A32',fontSize:13,fontWeight:'800',marginTop:9},profileMood:{color:'#918B91',fontSize:10,marginTop:4},heartWrap:{alignItems:'center',justifyContent:'center',marginTop:-8},heartGlyph:{color:'#D98FA8',fontSize:29},heartCaption:{color:'#A19A98',fontSize:7,fontWeight:'800',letterSpacing:1.3,marginTop:2},heroBottom:{borderTopWidth:1,borderTopColor:'#EEEAE5',paddingTop:13,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},heroBottomText:{color:'#918B91',fontSize:10,fontWeight:'600'},heroArrow:{color:'#8E7BBE',fontSize:16},
@@ -285,4 +293,13 @@ const styles = StyleSheet.create({
   canvas:{height:220,backgroundColor:'#FCF7F1',borderRadius:20,marginTop:16,overflow:'hidden',borderWidth:1,borderColor:'#F0E9E2'},canvasSticker:{position:'absolute',fontSize:24},palette:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:8},colorDot:{width:29,height:29,borderRadius:15},missCard:{backgroundColor:'#EADFF1',borderRadius:23,padding:16,marginTop:15,flexDirection:'row',alignItems:'center'},missTitle:{fontSize:15,fontWeight:'800',color:'#4E4359'},missSub:{fontSize:10,color:'#877B8E',marginTop:4},missOverlay:{...StyleSheet.absoluteFillObject,backgroundColor:'rgba(53,42,55,0.38)',alignItems:'center',justifyContent:'center',padding:24},confetti:{position:'absolute',fontSize:30},missModal:{width:'100%',backgroundColor:'#FFFDF9',borderRadius:28,padding:24,alignItems:'center',elevation:10},missModalTitle:{fontSize:25,fontWeight:'900',color:'#2D2A32',marginTop:6},
   footer:{alignItems:'center',paddingVertical:25},footerText:{color:'#A19A98',fontSize:8,fontWeight:'800',letterSpacing:1.8},footerSub:{color:'#B0A9A5',fontSize:9,marginTop:7},
   nav:{flexDirection:'row',backgroundColor:'rgba(255,253,249,0.97)',borderTopWidth:1,borderTopColor:'#EEEAE5',paddingTop:9,paddingBottom:7,justifyContent:'space-around',elevation:12,shadowColor:'#9D9187',shadowOpacity:.12,shadowRadius:14,shadowOffset:{width:0,height:-5}},navItem:{alignItems:'center',flex:1},navIconWrap:{width:35,height:29,borderRadius:11,alignItems:'center',justifyContent:'center'},navIconActive:{backgroundColor:'#EEE8F6'},navIcon:{color:'#A19A98',fontSize:19},navLabel:{color:'#A19A98',fontSize:8,marginTop:3,fontWeight:'600'},navActive:{color:'#77669F'}
+
+  glassHero:{backgroundColor:'rgba(255,255,255,0.075)',borderRadius:34,padding:18,borderWidth:1,borderColor:'rgba(255,255,255,0.18)',overflow:'hidden',shadowColor:'#000',shadowOpacity:.35,shadowRadius:28,elevation:10},
+  glassHeroTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'flex-start'},glassKicker:{color:'rgba(235,233,245,0.65)',fontSize:9,fontWeight:'700',letterSpacing:1.5},glassHeroTitle:{color:'#F4F3F8',fontSize:27,fontWeight:'700',letterSpacing:-1,marginTop:10},glassSub:{color:'rgba(235,233,245,0.62)',fontSize:11,marginTop:6},glassLive:{flexDirection:'row',alignItems:'center',gap:6,borderRadius:20,paddingHorizontal:10,paddingVertical:7,backgroundColor:'rgba(255,255,255,0.07)',borderWidth:1,borderColor:'rgba(255,255,255,0.14)'},glassLiveText:{color:'#D8D4E1',fontSize:8,fontWeight:'800',letterSpacing:1},
+  glassPeople:{flexDirection:'row',justifyContent:'center',alignItems:'center',gap:34,marginTop:23,marginBottom:20},glassPerson:{alignItems:'center',minWidth:80},glassAvatar:{width:52,height:52,borderRadius:19,backgroundColor:'rgba(184,169,255,0.22)',borderWidth:1,borderColor:'rgba(255,255,255,0.22)',alignItems:'center',justifyContent:'center'},glassAvatarPartner:{backgroundColor:'rgba(255,158,188,0.18)'},glassAvatarText:{color:'#F4F3F8',fontSize:20,fontWeight:'600'},glassName:{color:'#F4F3F8',fontSize:12,fontWeight:'700',marginTop:7},glassMood:{color:'rgba(235,233,245,0.62)',fontSize:10,marginTop:3},glassConnector:{color:'#B8A9FF',fontSize:23},glassFoot:{color:'rgba(235,233,245,0.48)',fontSize:8,letterSpacing:1.1,borderTopWidth:1,borderTopColor:'rgba(255,255,255,0.1)',paddingTop:12},
+  glassSectionHead:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:26,marginBottom:12},glassSectionTitle:{color:'#F4F3F8',fontSize:17,fontWeight:'650',letterSpacing:-.4},glassSectionHint:{color:'rgba(235,233,245,0.45)',fontSize:8,letterSpacing:1.2},glassGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:10},
+  glassWidget:{width:'48.2%',minHeight:184,padding:13,borderRadius:25,backgroundColor:'rgba(255,255,255,0.075)',borderWidth:1,borderColor:'rgba(255,255,255,0.18)',overflow:'hidden'},glassWidgetWide:{width:'100%',minHeight:190},glassWidgetTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},glassTinyIcon:{color:'#B8A9FF',fontSize:18},glassMiniPerson:{flexDirection:'row',alignItems:'center',gap:8,marginTop:16},glassMiniAvatar:{width:29,height:29,borderRadius:11,backgroundColor:'rgba(255,158,188,0.2)',alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'rgba(255,255,255,0.18)'},glassMuted:{color:'rgba(235,233,245,0.58)',fontSize:9,marginTop:3},glassDistance:{color:'#F4F3F8',fontSize:31,fontWeight:'700',letterSpacing:-1.3,marginTop:13,fontVariant:['tabular-nums']},glassUnit:{color:'#C5C1D0',fontSize:13,fontWeight:'500'},glassHeartArea:{height:88,alignItems:'center',justifyContent:'center'},glassHeart:{color:'#FF9EBC',fontSize:54,textShadowColor:'rgba(255,158,188,0.5)',textShadowRadius:18},glassCenterTitle:{color:'#F4F3F8',fontSize:11,fontWeight:'700',textAlign:'center'},glassMutedCenter:{color:'rgba(235,233,245,0.55)',fontSize:9,textAlign:'center',marginTop:5},
+  glassPetRow:{flexDirection:'row',alignItems:'center',gap:17,marginTop:14},glassPetOrb:{width:112,height:112,borderRadius:56,backgroundColor:'rgba(184,169,255,0.11)',borderWidth:1,borderColor:'rgba(255,255,255,0.1)',alignItems:'center',justifyContent:'center'},glassPetEmoji:{fontSize:62},glassPetStats:{flex:1},glassPetName:{color:'#F4F3F8',fontSize:13,fontWeight:'700',marginBottom:9},glassTrack:{height:5,borderRadius:5,backgroundColor:'rgba(255,255,255,0.1)',overflow:'hidden',marginTop:5,marginBottom:9},glassFill:{height:5,borderRadius:5,backgroundColor:'#9CE7C7'},glassFillLilac:{backgroundColor:'#B8A9FF'},glassActions:{flexDirection:'row',gap:8,marginTop:13},glassAction:{flex:1,paddingVertical:11,borderRadius:14,alignItems:'center',backgroundColor:'rgba(255,255,255,0.07)',borderWidth:1,borderColor:'rgba(255,255,255,0.15)'},glassActionText:{color:'#F4F3F8',fontSize:10,fontWeight:'700'},
+  glassDockTitle:{color:'#F4F3F8',fontSize:17,fontWeight:'650',marginTop:16},glassVibes:{flexDirection:'row',gap:7,marginTop:13},glassVibe:{flex:1,minHeight:65,borderRadius:15,alignItems:'center',justifyContent:'center',gap:5,backgroundColor:'rgba(255,255,255,0.045)',borderWidth:1,borderColor:'rgba(255,255,255,0.09)'},glassVibeActive:{backgroundColor:'rgba(184,169,255,0.17)',borderColor:'rgba(184,169,255,0.48)'},glassVibeEmoji:{fontSize:18},glassVibeText:{color:'#DAD6E2',fontSize:8,fontWeight:'600'},glassNoteCard:{padding:16,borderRadius:22,backgroundColor:'rgba(255,255,255,0.07)',borderWidth:1,borderColor:'rgba(255,255,255,0.16)'},glassNoteText:{color:'#F4F3F8',fontSize:13,lineHeight:20,marginTop:12,marginBottom:12},glassLink:{color:'#B8A9FF',fontSize:10,fontWeight:'700'},glassRoomButton:{padding:15,borderRadius:17,alignItems:'center',marginTop:12,backgroundColor:'rgba(184,169,255,0.15)',borderWidth:1,borderColor:'rgba(184,169,255,0.3)'},glassRoomButtonText:{color:'#E8E2FF',fontSize:11,fontWeight:'700'},
+
 });
