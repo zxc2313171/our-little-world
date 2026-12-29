@@ -239,7 +239,7 @@ begin
     raise exception 'Access denied';
   end if;
 
-  if pet_action not in ('feed', 'pet', 'play') then
+  if pet_action is null or pet_action not in ('feed', 'pet', 'play') then
     raise exception 'Unsupported pet action';
   end if;
 
