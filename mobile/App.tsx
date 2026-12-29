@@ -83,7 +83,7 @@ export default function App() {
     const load = async () => {
       try {
         const [remoteNotes, remoteMoods, pet, members, doodles, distance] = await Promise.all([
-          pairBackend.getNotes(roomId), pairBackend.getMoods(roomId), pairBackend.getPet(roomId), pairBackend.getMembers(roomId), pairBackend.getDoodles(roomId, 1),
+          pairBackend.getNotes(roomId), pairBackend.getMoods(roomId), pairBackend.getPet(roomId), pairBackend.getMembers(roomId), pairBackend.getDoodles(roomId, 1), pairBackend.getDistance(roomId),
         ]);
         if (!active) return;
         setNotes(remoteNotes.map(n => ({ id: n.id, text: n.content, by: members.find(m => m.user_id === n.author_id)?.display_name ?? 'Участник', time: new Date(n.created_at).toLocaleString() })));
