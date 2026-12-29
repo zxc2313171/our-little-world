@@ -4,12 +4,14 @@ import Svg, { Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { PairBackend } from './src/services/pairBackend';
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
 const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
 const supabase: SupabaseClient | null = SUPABASE_URL && SUPABASE_KEY
   ? createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storage: AsyncStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false } })
   : null;
+const pairBackend = supabase ? new PairBackend(supabase) : null;
 
 type Mood = { emoji: string; label: string };
 const moods: Mood[] = [
@@ -23,6 +25,7 @@ export default function App() {
   const [name, setName] = useState('Антон');
   const [partner, setPartner] = useState('Ксюша');
   const [roomCode, setRoomCode] = useState('');
+  const [roomId, setRoomId] = useState('');
   const [myMood, setMyMood] = useState<Mood>(moods[0]);
   const [partnerMood, setPartnerMood] = useState<Mood>({ emoji: '🌷', label: 'Думает о тебе' });
   const [noteText, setNoteText] = useState('');
@@ -50,6 +53,7 @@ export default function App() {
           if (s.name) setName(s.name);
           if (s.partner) setPartner(s.partner);
           if (s.roomCode) setRoomCode(s.roomCode);
+          if (s.roomId) setRoomId(s.roomId);
           if (s.notes) setNotes(s.notes);
           if (s.petLevel) setPetLevel(s.petLevel);
           if (s.strokes) setStrokes(s.strokes);
@@ -58,6 +62,10 @@ export default function App() {
         if (supabase) {
           const { data } = await supabase.auth.getSession();
           setConnected(!!data.session);
+          if (data.session && pairBackend) {
+            const room = await pairBackend.getMyRoom();
+            if (room) { setRoomCode(room.invite_code); setRoomId(room.id); }
+          }
         }
       } catch {}
       setLoading(false);
@@ -65,25 +73,40 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!loading) AsyncStorage.setItem('owl-state-v1', JSON.stringify({ name, partner, roomCode, notes, petLevel, strokes, stickers })).catch(() => {});
-  }, [name, partner, roomCode, notes, petLevel, strokes, stickers, loading]);
+    if (!loading) AsyncStorage.setItem('owl-state-v1', JSON.stringify({ name, partner, roomCode, roomId, notes, petLevel, strokes, stickers })).catch(() => {});
+  }, [name, partner, roomCode, roomId, notes, petLevel, strokes, stickers, loading]);
 
   const inviteCode = useMemo(() => roomCode || 'LOVE-2026', [roomCode]);
 
   useEffect(() => {
-    if (!supabase || !roomCode) return;
+    if (!pairBackend || !roomId) return;
     let active = true;
     const load = async () => {
-      const { data, error } = await supabase!.from('notes').select('id,text,author,created_at').eq('room_code', roomCode).order('created_at', { ascending: false }).limit(50);
-      if (!error && active && data) setNotes(data.map((n: any) => ({ id: n.id, text: n.text, by: n.author, time: new Date(n.created_at).toLocaleString() })));
+      try {
+        const [remoteNotes, remoteMoods, pet, members] = await Promise.all([
+          pairBackend.getNotes(roomId), pairBackend.getMoods(roomId), pairBackend.getPet(roomId), pairBackend.getMembers(roomId),
+        ]);
+        if (!active) return;
+        setNotes(remoteNotes.map(n => ({ id: n.id, text: n.content, by: members.find(m => m.user_id === n.author_id)?.display_name ?? 'Участник', time: new Date(n.created_at).toLocaleString() })));
+        const ownId = (await supabase!.auth.getUser()).data.user?.id;
+        const mine = remoteMoods.find(m => m.user_id === ownId);
+        const theirs = remoteMoods.find(m => m.user_id !== ownId);
+        if (mine) setMyMood(moods.find(m => m.emoji === mine.emoji && m.label === mine.status) ?? { emoji: mine.emoji, label: mine.status });
+        if (theirs) { setPartner(members.find(m => m.user_id === theirs.user_id)?.display_name ?? 'Близкий человек'); setPartnerMood({ emoji: theirs.emoji, label: theirs.status }); }
+        setPetLevel(pet.level);
+      } catch (error: any) { if (active) Alert.alert('Ошибка синхронизации', error?.message ?? 'Не удалось загрузить комнату.'); }
     };
     load();
-    const channel = supabase.channel('notes-' + roomCode).on('postgres_changes', { event: '*', schema: 'public', table: 'notes', filter: 'room_code=eq.' + roomCode }, () => load()).subscribe();
-    return () => { active = false; supabase!.removeChannel(channel); };
-  }, [roomCode]);
+    const channel = pairBackend.subscribeToRoom(roomId, () => { load(); });
+    return () => { active = false; void pairBackend.unsubscribe(channel); };
+  }, [roomId]);
 
   const saveMood = async (m: Mood) => {
     setMyMood(m);
+    if (pairBackend && roomId) {
+      try { await pairBackend.updateMood(roomId, m.emoji, m.label); }
+      catch (error: any) { Alert.alert('Не удалось обновить настроение', error?.message ?? 'Попробуй ещё раз.'); }
+    }
   };
 
   const sendHeart = async () => {
@@ -104,56 +127,34 @@ export default function App() {
   const addNote = async () => {
     const value = noteText.trim();
     if (!value) return;
-    if (supabase && roomCode) {
-      try {
-        await ensureSession();
-        const { error } = await supabase.from('notes').insert({ room_code: roomCode, text: value, author: name });
-        if (error) throw error;
-        setNoteText('');
-        return;
-      } catch (e: any) {
-        Alert.alert('Не удалось отправить', e?.message ?? 'Проверь подключение к комнате.');
-        return;
-      }
+    if (pairBackend && roomId) {
+      try { await pairBackend.createNote(roomId, value); setNoteText(''); return; }
+      catch (e: any) { Alert.alert('Не удалось отправить', e?.message ?? 'Проверь подключение к комнате.'); return; }
     }
     setNotes([{ id: String(Date.now()), text: value, by: name, time: 'только что' }, ...notes]);
     setNoteText('');
   };
 
   const createRoom = async () => {
-    const code = 'LOVE-' + Math.random().toString(36).slice(2, 6).toUpperCase();
-    if (supabase) {
-      try {
-        await ensureSession();
-        const { error } = await supabase.rpc('join_room', { p_room_code: code, p_display_name: name });
-        if (error) throw error;
-      } catch (e: any) {
-        Alert.alert('Не удалось создать комнату', e?.message ?? 'Проверь настройки Supabase.');
-        return;
-      }
-    }
-    setRoomCode(code);
-    Alert.alert('Комната создана', `Передай Ксюше этот код: ${code}`);
+    if (!pairBackend) { Alert.alert('Нет подключения', 'Для общей комнаты нужны настройки Supabase и применённая миграция.'); return; }
+    try {
+      await ensureSession();
+      const room = await pairBackend.createRoom(name);
+      setRoomCode(room.invite_code); setRoomId(room.id); setConnected(true);
+      Alert.alert('Комната создана', `Передай Ксюше шестизначный код: ${room.invite_code}`);
+    } catch (e: any) { Alert.alert('Не удалось создать комнату', e?.message ?? 'Проверь настройки Supabase.'); }
   };
 
   const joinRoom = async () => {
-    const code = roomCode.trim().toUpperCase();
-    if (code.length < 4) {
-      Alert.alert('Проверь код', 'Введи код комнаты, который прислал близкий человек.');
-      return;
-    }
-    if (supabase) {
-      try {
-        await ensureSession();
-        const { error } = await supabase.rpc('join_room', { p_room_code: code, p_display_name: name });
-        if (error) throw error;
-      } catch (e: any) {
-        Alert.alert('Не удалось подключиться', e?.message ?? 'Проверь код и настройки Supabase.');
-        return;
-      }
-    }
-    setRoomCode(code);
-    Alert.alert('Код принят', supabase ? 'Ты подключён(а) к общей комнате.' : 'Код сохранён локально. Для общей синхронизации нужны ключи Supabase.');
+    const code = roomCode.trim().replace(/\\s/g, '');
+    if (!/^\\d{6}$/.test(code)) { Alert.alert('Проверь код', 'Введи шестизначный код из приглашения.'); return; }
+    if (!pairBackend) { Alert.alert('Нет подключения', 'Для общей комнаты нужны настройки Supabase и применённая миграция.'); return; }
+    try {
+      await ensureSession();
+      const id = await pairBackend.joinRoom(code, name);
+      setRoomId(id); setRoomCode(code); setConnected(true);
+      Alert.alert('Готово!', 'Ты подключён(а) к общей комнате.');
+    } catch (e: any) { Alert.alert('Не удалось подключиться', e?.message ?? 'Проверь код и настройки Supabase.'); }
   };
 
   const Header = () => (
@@ -218,7 +219,7 @@ export default function App() {
             <View style={styles.memoryFoot}><Text style={styles.memoryAuthor}>{notes[0]?.by ?? 'Для вас двоих'}</Text><TouchableOpacity onPress={() => setActiveTab('Заметки')}><Text style={styles.memoryLink}>Открыть записки  ↗</Text></TouchableOpacity></View>
           </View>
         </>}
-        {activeTab === 'Холст' && <View style={styles.panel}><Text style={styles.panelEyebrow}>ВАША ОТКРЫТКА</Text><CardTitle>Нарисуй что-нибудь 💗</CardTitle><Text style={styles.muted}>Рисуй пальцем, добавляй стикеры и сохраняй рисунок.</Text><View style={styles.canvas} onTouchStart={drawStart} onTouchMove={drawMove}><Svg width="100%" height="220" viewBox="0 0 320 250">{strokes.map((p,i)=><Path key={i} d={p.d} stroke={p.color} strokeWidth={p.width} strokeLinecap="round" strokeLinejoin="round" fill="none"/> )}</Svg>{stickers.map((x,i)=><Text key={i} style={[styles.canvasSticker,{left:15+(i%4)*68,top:12+Math.floor(i/4)*38}]}>{x}</Text>)}</View><Text style={styles.fieldLabel}>ЦВЕТ КИСТИ</Text><View style={styles.palette}>{['#8E7BBE','#E58D9F','#E9A77D','#6FAE9A','#5E7EAB','#2D2A32'].map(x=><TouchableOpacity key={x} onPress={()=>setBrushColor(x)} style={[styles.colorDot,{backgroundColor:x,borderColor:brushColor===x?'#2D2A32':'#EAE4DE',borderWidth:brushColor===x?3:1}]}/>)}</View><Text style={styles.fieldLabel}>ТОЛЩИНА КИСТИ</Text><View style={styles.brushOptions}>{[3,6,10].map(v=><TouchableOpacity key={v} onPress={()=>setBrushWidth(v)} style={[styles.brushOption,brushWidth===v&&styles.brushOptionActive]}><Text style={styles.brushOptionText}>{v===3?'Тонкая':v===6?'Средняя':'Широкая'}</Text></TouchableOpacity>)}</View><Text style={styles.fieldLabel}>СТИКЕРЫ</Text><View style={styles.palette}>{['💗','✨','🌷','🐻','🌙','🦋'].map(x=><TouchableOpacity key={x} onPress={()=>{setStickers(v=>[...v,x]);}}><Text style={{fontSize:25}}>{x}</Text></TouchableOpacity>)}</View><TouchableOpacity style={styles.secondaryButton} onPress={()=>setStrokes(v=>v.slice(0,-1))}><Text style={styles.secondaryText}>Отменить последний штрих</Text></TouchableOpacity><Text style={styles.smallHint}>Рисунок сохраняется на этом устройстве. Совместное редактирование требует синхронизации.</Text></View>}
+        {activeTab === 'Холст' && <View style={styles.panel}><Text style={styles.panelEyebrow}>ВАША ОТКРЫТКА</Text><CardTitle>Нарисуй что-нибудь 💗</CardTitle><Text style={styles.muted}>Рисуй пальцем, добавляй стикеры и сохраняй рисунок.</Text><View style={styles.canvas} onTouchStart={drawStart} onTouchMove={drawMove}><Svg width="100%" height="220" viewBox="0 0 320 250">{strokes.map((p,i)=><Path key={i} d={p.d} stroke={p.color} strokeWidth={p.width} strokeLinecap="round" strokeLinejoin="round" fill="none"/> )}</Svg>{stickers.map((x,i)=><Text key={i} style={[styles.canvasSticker,{left:15+(i%4)*68,top:12+Math.floor(i/4)*38}]}>{x}</Text>)}</View><Text style={styles.fieldLabel}>ЦВЕТ КИСТИ</Text><View style={styles.palette}>{['#8E7BBE','#E58D9F','#E9A77D','#6FAE9A','#5E7EAB','#2D2A32'].map(x=><TouchableOpacity key={x} onPress={()=>setBrushColor(x)} style={[styles.colorDot,{backgroundColor:x,borderColor:brushColor===x?'#2D2A32':'#EAE4DE',borderWidth:brushColor===x?3:1}]}/>)}</View><Text style={styles.fieldLabel}>ТОЛЩИНА КИСТИ</Text><View style={styles.brushOptions}>{[3,6,10].map(v=><TouchableOpacity key={v} onPress={()=>setBrushWidth(v)} style={[styles.brushOption,brushWidth===v&&styles.brushOptionActive]}><Text style={styles.brushOptionText}>{v===3?'Тонкая':v===6?'Средняя':'Широкая'}</Text></TouchableOpacity>)}</View><Text style={styles.fieldLabel}>СТИКЕРЫ</Text><View style={styles.palette}>{['💗','✨','🌷','🐻','🌙','🦋'].map(x=><TouchableOpacity key={x} onPress={()=>{setStickers(v=>[...v,x]);}}><Text style={{fontSize:25}}>{x}</Text></TouchableOpacity>)}</View><TouchableOpacity style={styles.secondaryButton} onPress={()=>setStrokes(v=>v.slice(0,-1))}><Text style={styles.secondaryText}>Отменить последний штрих</Text></TouchableOpacity><Text style={styles.smallHint}>Рисунок пока сохраняется на этом устройстве. Совместное редактирование будет следующим этапом.</Text></View>}
 
         {activeTab === 'Настроение' && <View style={styles.panel}>
           <Text style={styles.panelEyebrow}>ВАШЕ СОСТОЯНИЕ</Text><CardTitle>Как ты сегодня?</CardTitle><Text style={styles.muted}>Выбери настроение — оно появится в вашем общем мире.</Text>
@@ -235,19 +236,19 @@ export default function App() {
           <Text style={styles.panelEyebrow}>ВАШ ОБЩИЙ ДРУГ</Text><Text style={styles.petEmoji}>🐱</Text><CardTitle>Маленький любимец</CardTitle><Text style={styles.muted}>Заботьтесь о нём вместе и открывайте новые уровни.</Text>
           <View style={styles.levelRow}><Text style={styles.levelText}>УРОВЕНЬ {petLevel}</Text><Text style={styles.levelText}>♡ {petLevel * 20}/100</Text></View>
           <View style={styles.progress}><View style={[styles.progressFill, {width: `${Math.min(petLevel * 20,100)}%`}]} /></View>
-          <TouchableOpacity style={styles.primaryButton} onPress={() => setPetLevel(v => Math.min(v + 1, 5))}><Text style={styles.primaryText}>Покормить и поиграть  ✦</Text></TouchableOpacity>
-          <Text style={styles.smallHint}>Пока питомец хранится на этом устройстве. Общий прогресс подключим вместе с синхронизацией.</Text>
+          <TouchableOpacity style={styles.primaryButton} onPress={async () => { if (pairBackend && roomId) { try { const pet = await pairBackend.performPetAction(roomId, 'play'); setPetLevel(pet.level); } catch (e: any) { Alert.alert('Не получилось', e?.message ?? 'Попробуй ещё раз.'); } } else { setPetLevel(v => Math.min(v + 1, 5)); } }}><Text style={styles.primaryText}>Покормить и поиграть  ✦</Text></TouchableOpacity>
+          <Text style={styles.smallHint}>{roomId ? 'Питомец общий: действия синхронизируются между участниками.' : 'Создай комнату, чтобы завести общего питомца.'}</Text>
         </View>}
         {activeTab === 'Комната' && <View style={styles.panel}>
           <Text style={styles.panelEyebrow}>ТОЛЬКО ДЛЯ ВАС ДВОИХ</Text><CardTitle>Общая комната</CardTitle><Text style={styles.muted}>Создай комнату и передай код второму участнику.</Text>
           <Text style={styles.code}>{inviteCode}</Text>
           <TouchableOpacity style={styles.primaryButton} onPress={createRoom}><Text style={styles.primaryText}>Создать приглашение  ↗</Text></TouchableOpacity>
           <Text style={styles.fieldLabel}>ИЛИ ВВЕДИ КОД ПРИГЛАШЕНИЯ</Text>
-          <TextInput value={roomCode} onChangeText={setRoomCode} placeholder="Например, LOVE-A7K2" placeholderTextColor="#777F99" autoCapitalize="characters" style={styles.inputSingle} />
+          <TextInput value={roomCode} onChangeText={setRoomCode} placeholder="Например, 482193" placeholderTextColor="#777F99" autoCapitalize="characters" style={styles.inputSingle} />
           <TouchableOpacity style={styles.secondaryButton} onPress={joinRoom}><Text style={styles.secondaryText}>Подключиться</Text></TouchableOpacity>
-          <Text style={styles.smallHint}>Реальное объединение двух аккаунтов заработает после подключения Supabase и применения схемы базы данных.</Text>
+          <Text style={styles.smallHint}>{roomId ? 'Комната подключена. Код можно передать второму участнику.' : 'Нужны настройки Supabase и применённая миграция базы данных.'}</Text>
         </View>}
-        <View style={styles.footer}><Text style={styles.footerText}>MADE FOR TWO  ·  OUR LITTLE WORLD</Text><Text style={styles.footerSub}>{supabase ? (connected ? '● Сервис подключён' : 'Ожидает входа в аккаунт') : 'Демо-режим · данные пока на устройстве'}</Text></View>
+        <View style={styles.footer}><Text style={styles.footerText}>MADE FOR TWO  ·  OUR LITTLE WORLD</Text><Text style={styles.footerSub}>{roomId ? '● Общая комната подключена' : supabase ? (connected ? '● Аккаунт подключён' : 'Ожидает входа в аккаунт') : 'Демо-режим · данные пока на устройстве'}</Text></View>
       </ScrollView>
       <View style={styles.nav}>
         {['Домой','Холст','Настроение','Заметки','Питомец','Комната'].map((tab, i) => { const icons=['home-outline','color-palette-outline','happy-outline','chatbubble-ellipses-outline','paw-outline','people-outline']; return <TouchableOpacity key={tab} style={styles.navItem} onPress={() => {setActiveTab(tab);}}><View style={[styles.navIconWrap,activeTab === tab && styles.navIconActive]}><Ionicons name={icons[i] as any} size={19} color={activeTab===tab?'#2D2A32':'#9A9290'}/></View><Text style={[styles.navLabel,activeTab === tab && styles.navActive]}>{tab}</Text></TouchableOpacity>; })}
