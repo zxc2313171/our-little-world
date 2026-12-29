@@ -146,8 +146,8 @@ export default function App() {
   };
 
   const joinRoom = async () => {
-    const code = roomCode.trim().replace(/\\s/g, '');
-    if (!/^\\d{6}$/.test(code)) { Alert.alert('Проверь код', 'Введи шестизначный код из приглашения.'); return; }
+    const code = roomCode.trim().replace(/\s/g, '');
+    if (!/^\d{6}$/.test(code)) { Alert.alert('Проверь код', 'Введи шестизначный код из приглашения.'); return; }
     if (!pairBackend) { Alert.alert('Нет подключения', 'Для общей комнаты нужны настройки Supabase и применённая миграция.'); return; }
     try {
       await ensureSession();
